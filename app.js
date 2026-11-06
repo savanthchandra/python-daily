@@ -204,7 +204,81 @@ let selected = null,
   busy = false,
   lastTestOutput = {},
   ladderBusy = false,
-  ladderTestOutput = {};
+  ladderTestOutput = {},
+  mcqSandboxOpen = {},
+  mcqSandboxDraft = {},
+  mcqSandboxOutput = {},
+  mcqSandboxBusy = false,
+  qbankFilter = {
+    source: "all",
+    level: "all",
+    status: "all",
+    search: "",
+    limit: 18,
+  };
+
+function getSourceCategory(src) {
+  const s = String(src || "");
+  if (s.includes("LeetCode")) return "leetcode";
+  if (s.includes("Python 3 Docs") || s.includes("Standard Library")) return "pydocs";
+  if (s.includes("CPython") || s.includes("Gotcha")) return "gotcha";
+  return "handbook";
+}
+
+function getSourceBadgeHtml(src) {
+  const label = src || "Python 3 Core Reference";
+  const cat = getSourceCategory(label);
+  const icon =
+    cat === "leetcode"
+      ? "⚡"
+      : cat === "pydocs"
+        ? "🐍"
+        : cat === "gotcha"
+          ? "🧠"
+          : "📖";
+  return `<span class="source-badge ${cat}" title="Verified Question Source">${icon} ${escapeHtml(label)}</span>`;
+}
+
+function renderMcqSandbox(q) {
+  if (!q) return "";
+  const isOpen = Boolean(mcqSandboxOpen[q.id]);
+  const draft = mcqSandboxDraft[q.id] ?? q.code;
+  const out = mcqSandboxOutput[q.id];
+
+  return `<div style="margin-top:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <button type="button" class="sandbox-toggle-btn" id="toggle-mcq-sandbox" data-qid="${escapeHtml(q.id)}">
+        ${isOpen ? "▾ Hide Live Python Sandbox" : "⚡ Try & Tweak Snippet in Live Python"}
+      </button>
+      <button type="button" class="copy-snippet-btn" id="copy-mcq-snippet" data-qid="${escapeHtml(q.id)}">
+        📋 Copy Snippet
+      </button>
+    </div>
+    ${
+      isOpen
+        ? `<div class="sandbox-box">
+            <div class="sandbox-head">
+              <strong>⚡ INTERACTIVE PYTHON 3 SANDBOX · EDIT &amp; RUN</strong>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button type="button" class="secondary" id="reset-mcq-sandbox" data-qid="${escapeHtml(q.id)}" style="padding:4px 10px;font-size:11px;background:#23382c;color:#d6ebd0;border-color:#385745">↺ Reset</button>
+                <button type="button" class="primary" id="run-mcq-sandbox" data-qid="${escapeHtml(q.id)}" style="padding:5px 12px;font-size:11.5px" ${mcqSandboxBusy ? "disabled" : ""}>
+                  ${mcqSandboxBusy ? "Running…" : "▷ Run Output (⌘↵)"}
+                </button>
+              </div>
+            </div>
+            <textarea id="mcq-sandbox-code" class="sandbox-editor" data-qid="${escapeHtml(q.id)}" spellcheck="false">${escapeHtml(draft)}</textarea>
+            <div class="sandbox-output">${escapeHtml(
+              mcqSandboxBusy
+                ? "Running Python 3 in browser…"
+                : out !== undefined
+                  ? out
+                  : "Click '▷ Run Output' (or press Cmd/Ctrl+Enter) to execute this snippet and experiment with values!",
+            )}</div>
+          </div>`
+        : ""
+    }
+  </div>`;
+}
 
 // Anti-copy-paste & 3-second speed check tracker for all coding questions
 const codeTimingTracker = {};
@@ -434,6 +508,9 @@ function getAllMcqs() {
       ...q,
       level: q.level ?? 0,
       topic: normalizeTopic(q.topic, q.chapter),
+      source:
+        q.source ||
+        `Python Handbook · Ch ${String(q.chapter || 1).padStart(2, "0")}`,
     }),
   );
   return [...curatedMcqBank, ...hbNormalized];
@@ -1066,16 +1143,22 @@ function quiz() {
     <a href="#today" class="muted">← Back to workspace</a>
     <div class="quiz-top">
       <span>DAILY PRACTICE · ${escapeHtml(q.topic)}</span>
-      <span>
-        ${isRepeatQ ? `<span class="repeat-hint-disabled" style="margin-right:8px">↺ Repeat Question · Hint Disabled</span>` : ""}
-        <span class="diff-badge diff-${qDiff}" style="margin-right:8px">${diffLabels[qDiff]}</span>Question ${index + 1} of ${s.questions.length}
+      <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${(state.currentStreak || 0) >= 2 ? `<span class="streak-combo-pill">🔥 ${state.currentStreak} in a row!</span>` : ""}
+        ${isRepeatQ ? `<span class="repeat-hint-disabled">↺ Repeat Question · Hint Disabled</span>` : ""}
+        <span class="diff-badge diff-${qDiff}">${diffLabels[qDiff]}</span>
+        <span>Question ${index + 1} of ${s.questions.length}</span>
       </span>
     </div>
     <div class="bar"><div style="width:${(index / s.questions.length) * 100}%"></div></div>
     <div class="panel">
-      <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${levels[s.level]} · PREDICT THE OUTPUT · NEVER REPEATED ONCE CORRECT`}</div>
-      <h2 style="margin-top:18px">What will this code print?</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${levels[s.level]} · PREDICT THE OUTPUT · 250-QUESTION BANK`}</div>
+        ${getSourceBadgeHtml(q.source)}
+      </div>
+      <h2 style="margin-top:14px">What will this code print?</h2>
       <pre>${escapeHtml(q.code)}</pre>
+      ${renderMcqSandbox(q)}
       ${
         !isRepeatQ && s.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
@@ -1122,6 +1205,14 @@ function quiz() {
           }
         </div>
         <button class="primary" id="${a ? "next" : "check"}" ${!a && selected === null ? "disabled" : ""}>${a ? "Continue →" : "Check answer"}</button>
+      </div>
+      <div class="kbd-bar">
+        <div class="kbd-group">
+          <span><kbd class="kbd-key">1–4</kbd> or <kbd class="kbd-key">A–D</kbd> Select</span>
+          <span><kbd class="kbd-key">Enter ↵</kbd> ${a ? "Continue" : "Check"}</span>
+          ${!a && q.hint && !isRepeatQ ? `<span><kbd class="kbd-key">H</kbd> Hint</span>` : ""}
+        </div>
+        <span>Source: <strong>${escapeHtml(q.source || "Python 3 Core")}</strong></span>
       </div>
     </div>
   </div>`;
@@ -1252,13 +1343,20 @@ function coding() {
           }
         </div>
         <div class="action-group">
-          <button id="run" class="primary" ${busy ? "disabled" : ""}>${busy ? "Running…" : "Run tests ▷"}</button>
+          <button id="run" class="primary" ${busy ? "disabled" : ""}>${busy ? "Running…" : "Run tests ▷ (⌘↵)"}</button>
           ${
             canContinue
               ? `<button class="primary" id="continue-code">${s.doneChallenges.length + 1 === s.challengeIds.length ? "Finish session →" : "Next challenge →"}</button>`
               : ""
           }
         </div>
+      </div>
+      <div class="kbd-bar">
+        <div class="kbd-group">
+          <span><kbd class="kbd-key">⌘/Ctrl + Enter ↵</kbd> Run Python Tests</span>
+          <span><kbd class="kbd-key">Tab</kbd> Indent 4 spaces</span>
+        </div>
+        <span>Anti-copy-paste active</span>
       </div>
     </div>
   </div>`;
@@ -1451,7 +1549,7 @@ function ladderProblemPage(problem) {
           }
         </div>
         <div class="action-group">
-          <button id="ladder-run" data-step="${step}" class="primary" ${ladderBusy ? "disabled" : ""}>${ladderBusy ? "Running…" : "Run tests ▷"}</button>
+          <button id="ladder-run" data-step="${step}" class="primary" ${ladderBusy ? "disabled" : ""}>${ladderBusy ? "Running…" : "Run tests ▷ (⌘↵)"}</button>
           ${
             isPassed && step < 50
               ? `<a class="primary" href="#ladder/${step + 1}">Next Question (#${step + 1}) →</a>`
@@ -1460,6 +1558,13 @@ function ladderProblemPage(problem) {
                 : ""
           }
         </div>
+      </div>
+      <div class="kbd-bar">
+        <div class="kbd-group">
+          <span><kbd class="kbd-key">⌘/Ctrl + Enter ↵</kbd> Run Python Tests</span>
+          <span><kbd class="kbd-key">Tab</kbd> Indent 4 spaces</span>
+        </div>
+        <span>Strict Ladder · Anti-copy-paste active</span>
       </div>
     </section>
   </div>`;
@@ -1529,14 +1634,17 @@ function topicPage(topicId) {
     drillHtml = `<section class="panel" style="border:2px solid var(--green)">
       <div class="quiz-top" style="margin-top:0">
         <span>🎯 TOPIC MASTERY DRILL · ${escapeHtml(meta.name.toUpperCase())}</span>
-        <span>
-          ${isRepeatQ ? `<span class="repeat-hint-disabled" style="margin-right:8px">↺ Repeat · Hint Disabled</span>` : ""}
-          Question ${idx + 1} of ${drill.questions.length}
+        <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
+          ${(state.currentStreak || 0) >= 2 ? `<span class="streak-combo-pill">🔥 ${state.currentStreak} in a row!</span>` : ""}
+          ${isRepeatQ ? `<span class="repeat-hint-disabled">↺ Repeat · Hint Disabled</span>` : ""}
+          ${getSourceBadgeHtml(q.source)}
+          <span>Question ${idx + 1} of ${drill.questions.length}</span>
         </span>
       </div>
       <div class="bar"><div style="width:${(idx / drill.questions.length) * 100}%"></div></div>
       <h3>What will this code print?</h3>
       <pre>${escapeHtml(q.code)}</pre>
+      ${renderMcqSandbox(q)}
       ${
         !isRepeatQ && drill.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
@@ -1698,6 +1806,156 @@ function topicPage(topicId) {
 // 4. Weak Topics Explorer & "Topics You Became Good At" Showcase
 // 5. 13-Topic Horizontal Performance Bar Graph
 // ============================================================================
+function renderQuestionBankExplorer(allMcqs, masteredSet) {
+  const repeatSet = new Set(state.hintUsedQuestions || []);
+  const countsBySource = {
+    all: allMcqs.length,
+    leetcode: allMcqs.filter((q) => getSourceCategory(q.source) === "leetcode").length,
+    pydocs: allMcqs.filter((q) => getSourceCategory(q.source) === "pydocs").length,
+    gotcha: allMcqs.filter((q) => getSourceCategory(q.source) === "gotcha").length,
+    handbook: allMcqs.filter((q) => getSourceCategory(q.source) === "handbook").length,
+  };
+
+  const query = (qbankFilter.search || "").trim().toLowerCase();
+  const filtered = allMcqs.filter((q) => {
+    if (qbankFilter.source !== "all" && getSourceCategory(q.source) !== qbankFilter.source) {
+      return false;
+    }
+    if (qbankFilter.level !== "all" && Number(q.level ?? 0) !== Number(qbankFilter.level)) {
+      return false;
+    }
+    if (qbankFilter.status === "mastered" && !masteredSet.has(q.id)) return false;
+    if (qbankFilter.status === "unseen" && (masteredSet.has(q.id) || repeatSet.has(q.id))) return false;
+    if (qbankFilter.status === "repeat" && !repeatSet.has(q.id)) return false;
+    if (query) {
+      const hay = `${q.id} ${q.topic} ${q.source || ""} ${q.code} ${q.why || ""}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const shown = filtered.slice(0, qbankFilter.limit || 18);
+
+  return `<section class="chart-card" id="question-bank-explorer" style="margin:22px 0">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div>
+        <div class="eyebrow">INTERACTIVE 250-QUESTION BANK EXPLORER · LEETCODE &amp; PYTHON 3 DOCS</div>
+        <h2 style="margin:6px 0 4px">Explore All ${allMcqs.length} Curated Questions by Source</h2>
+        <p class="muted" style="margin:0">Search by LeetCode problem number, Python module/method, difficulty, or mastery status—and run any snippet live in Python!</p>
+      </div>
+      <span class="pill">${filtered.length} matching questions</span>
+    </div>
+
+    <div class="qbank-controls">
+      <input
+        type="search"
+        id="qbank-search-input"
+        class="qbank-search"
+        placeholder="Search 250 questions (e.g. 'LeetCode #42', 'bisect', 'heapq', 'Two Sum', 'decorator')..."
+        value="${escapeHtml(qbankFilter.search || "")}"
+      />
+      <button type="button" class="secondary" id="qbank-reset-btn" style="padding:8px 14px;font-size:12px">Reset Filters</button>
+    </div>
+
+    <div class="qbank-filter-row">
+      ${[
+        ["all", `All Sources (${countsBySource.all})`],
+        ["leetcode", `⚡ LeetCode Patterns (${countsBySource.leetcode})`],
+        ["pydocs", `🐍 Python 3 Docs & Stdlib (${countsBySource.pydocs})`],
+        ["gotcha", `🧠 CPython & Gotchas (${countsBySource.gotcha})`],
+        ["handbook", `📖 Python Handbook (${countsBySource.handbook})`],
+      ]
+        .map(
+          ([key, label]) =>
+            `<button type="button" class="qbank-pill ${qbankFilter.source === key ? "active" : ""}" data-qbank-source="${key}">${label}</button>`,
+        )
+        .join("")}
+    </div>
+
+    <div class="qbank-filter-row" style="margin-bottom:8px">
+      ${[
+        ["all", "All Levels"],
+        ["0", "Easy (100)"],
+        ["1", "Medium (90)"],
+        ["2", "Hard (60)"],
+      ]
+        .map(
+          ([key, label]) =>
+            `<button type="button" class="qbank-pill ${String(qbankFilter.level) === key ? "active" : ""}" data-qbank-level="${key}">${label}</button>`,
+        )
+        .join("")}
+      <span style="margin:0 4px;color:var(--line)">|</span>
+      ${[
+        ["all", "All Status"],
+        ["mastered", `✓ Mastered (${masteredSet.size})`],
+        ["unseen", `○ Unseen (${allMcqs.length - masteredSet.size - repeatSet.size})`],
+        ["repeat", `↺ Repeat Queue (${repeatSet.size})`],
+      ]
+        .map(
+          ([key, label]) =>
+            `<button type="button" class="qbank-pill ${qbankFilter.status === key ? "active" : ""}" data-qbank-status="${key}">${label}</button>`,
+        )
+        .join("")}
+    </div>
+
+    <div class="qbank-grid">
+      ${shown
+        .map((q) => {
+          const isMastered = masteredSet.has(q.id);
+          const isRepeat = repeatSet.has(q.id);
+          const meta = TOPIC_META.find((m) => m.name === q.topic) || TOPIC_META[0];
+          const sandboxOpen = Boolean(mcqSandboxOpen[q.id]);
+          return `<div class="qbank-item">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span class="diff-badge diff-${q.level ?? 0}">${diffLabels[q.level ?? 0]}</span>
+                  <span class="muted" style="font-weight:700">${escapeHtml(q.id.toUpperCase())}</span>
+                </div>
+                <span class="status-pill ${isMastered ? "perf-green" : isRepeat ? "perf-orange" : "perf-grey"}">
+                  ${isMastered ? "✓ Mastered" : isRepeat ? "↺ Repeat" : "○ Unseen"}
+                </span>
+              </div>
+              <div style="margin-bottom:8px">${getSourceBadgeHtml(q.source)}</div>
+              <pre>${escapeHtml(q.code)}</pre>
+              ${
+                sandboxOpen
+                  ? `<div class="sandbox-box" style="margin-top:8px">
+                      <div class="sandbox-head">
+                        <strong>⚡ LIVE PYTHON 3 SANDBOX</strong>
+                        <button type="button" class="primary" data-qbank-run="${escapeHtml(q.id)}" style="padding:4px 10px;font-size:11px" ${mcqSandboxBusy ? "disabled" : ""}>
+                          ${mcqSandboxBusy ? "Running…" : "▷ Run"}
+                        </button>
+                      </div>
+                      <textarea class="sandbox-editor" data-qbank-editor="${escapeHtml(q.id)}" spellcheck="false" style="min-height:80px">${escapeHtml(mcqSandboxDraft[q.id] ?? q.code)}</textarea>
+                      <div class="sandbox-output">${escapeHtml(mcqSandboxOutput[q.id] ?? "Click '▷ Run' to execute in Python 3!")}</div>
+                    </div>`
+                  : ""
+              }
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line)">
+              <button type="button" class="sandbox-toggle-btn" data-qbank-toggle-sandbox="${escapeHtml(q.id)}" style="padding:5px 10px;font-size:11px">
+                ${sandboxOpen ? "▾ Close Sandbox" : "⚡ Run in Python"}
+              </button>
+              <a class="secondary" href="#topic/${meta.id}" style="padding:5px 10px;font-size:11px">🎯 Practice ${escapeHtml(meta.name)} →</a>
+            </div>
+          </div>`;
+        })
+        .join("")}
+    </div>
+
+    ${
+      filtered.length > shown.length
+        ? `<div style="text-align:center;margin-top:16px">
+            <button type="button" class="secondary" id="qbank-load-more" style="padding:9px 20px;font-size:12.5px">
+              Show More Questions (${shown.length} of ${filtered.length} shown) ↓
+            </button>
+          </div>`
+        : ""
+    }
+  </section>`;
+}
+
 function progress() {
   const l = level();
   const allMcqs = getAllMcqs();
@@ -1926,6 +2184,8 @@ function progress() {
     </div>
   </section>
 
+  ${renderQuestionBankExplorer(allMcqs, masteredSet)}
+
   <div class="panel">
     <h3>Daily Session History</h3>
     ${
@@ -2064,6 +2324,7 @@ function bind() {
     });
     if (isCorrect) {
       if (usedHintThisTurn) {
+        state.currentStreak = 0;
         state.hintUsedQuestions ??= [];
         if (!state.hintUsedQuestions.includes(q.id)) {
           state.hintUsedQuestions.push(q.id);
@@ -2071,6 +2332,8 @@ function bind() {
         state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
         toast("💡 Hint used: question scheduled to repeat in future practice without hints.");
       } else {
+        state.currentStreak = (state.currentStreak || 0) + 1;
+        state.bestAnswerStreak = Math.max(state.bestAnswerStreak || 0, state.currentStreak);
         recordMasteredMcq(q);
         if (wasRepeatQuestion) {
           state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
@@ -2078,6 +2341,7 @@ function bind() {
         }
       }
     } else {
+      state.currentStreak = 0;
       if (usedHintThisTurn) {
         state.hintUsedQuestions ??= [];
         if (!state.hintUsedQuestions.includes(q.id)) {
@@ -2158,6 +2422,7 @@ function bind() {
     });
     if (isCorrect) {
       if (usedHintThisTurn) {
+        state.currentStreak = 0;
         state.hintUsedQuestions ??= [];
         if (!state.hintUsedQuestions.includes(q.id)) {
           state.hintUsedQuestions.push(q.id);
@@ -2165,6 +2430,8 @@ function bind() {
         state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
         toast("💡 Hint used: question scheduled to repeat in future practice without hints.");
       } else {
+        state.currentStreak = (state.currentStreak || 0) + 1;
+        state.bestAnswerStreak = Math.max(state.bestAnswerStreak || 0, state.currentStreak);
         recordMasteredMcq(q);
         if (wasRepeatQuestion) {
           state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
@@ -2172,6 +2439,7 @@ function bind() {
         }
       }
     } else {
+      state.currentStreak = 0;
       if (usedHintThisTurn) {
         state.hintUsedQuestions ??= [];
         if (!state.hintUsedQuestions.includes(q.id)) {
@@ -2492,6 +2760,145 @@ function bind() {
     };
     reader.readAsText(file);
   });
+
+  // Interactive MCQ Live Python Sandbox Bindings
+  document.querySelector("#toggle-mcq-sandbox")?.addEventListener("click", (e) => {
+    const qid = e.currentTarget.dataset.qid;
+    if (qid) {
+      mcqSandboxOpen[qid] = !mcqSandboxOpen[qid];
+      render();
+    }
+  });
+  document.querySelector("#copy-mcq-snippet")?.addEventListener("click", async (e) => {
+    const qid = e.currentTarget.dataset.qid;
+    const q = getAllMcqs().find((item) => item.id === qid);
+    if (q) {
+      try {
+        await navigator.clipboard.writeText(q.code);
+        toast("📋 Code snippet copied to clipboard!");
+      } catch (err) {
+        toast("Could not copy automatically.");
+      }
+    }
+  });
+  document.querySelector("#reset-mcq-sandbox")?.addEventListener("click", (e) => {
+    const qid = e.currentTarget.dataset.qid;
+    const q = getAllMcqs().find((item) => item.id === qid);
+    if (q) {
+      mcqSandboxDraft[qid] = q.code;
+      delete mcqSandboxOutput[qid];
+      render();
+    }
+  });
+  const sandboxEditor = document.querySelector("#mcq-sandbox-code");
+  if (sandboxEditor) {
+    const qid = sandboxEditor.dataset.qid;
+    sandboxEditor.oninput = () => {
+      mcqSandboxDraft[qid] = sandboxEditor.value;
+    };
+    sandboxEditor.onkeydown = (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        sandboxEditor.setRangeText(
+          "    ",
+          sandboxEditor.selectionStart,
+          sandboxEditor.selectionEnd,
+          "end",
+        );
+        sandboxEditor.oninput();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        document.querySelector("#run-mcq-sandbox")?.click();
+      }
+    };
+  }
+  document.querySelector("#run-mcq-sandbox")?.addEventListener("click", async (e) => {
+    if (mcqSandboxBusy) return;
+    const qid = e.currentTarget.dataset.qid;
+    const q = getAllMcqs().find((item) => item.id === qid);
+    const code = document.querySelector("#mcq-sandbox-code")?.value ?? mcqSandboxDraft[qid] ?? q?.code ?? "";
+    mcqSandboxDraft[qid] = code;
+    mcqSandboxBusy = true;
+    render();
+    const res = await executeRawPython(code);
+    mcqSandboxBusy = false;
+    mcqSandboxOutput[qid] = res.error ? `✗ ${res.error}` : res.stdout || "(No output printed)";
+    render();
+  });
+
+  // 250-Question Bank Explorer Bindings
+  document.querySelectorAll("[data-qbank-source]").forEach((btn) => {
+    btn.onclick = () => {
+      qbankFilter.source = btn.dataset.qbankSource;
+      qbankFilter.limit = 18;
+      render();
+    };
+  });
+  document.querySelectorAll("[data-qbank-level]").forEach((btn) => {
+    btn.onclick = () => {
+      qbankFilter.level = btn.dataset.qbankLevel;
+      qbankFilter.limit = 18;
+      render();
+    };
+  });
+  document.querySelectorAll("[data-qbank-status]").forEach((btn) => {
+    btn.onclick = () => {
+      qbankFilter.status = btn.dataset.qbankStatus;
+      qbankFilter.limit = 18;
+      render();
+    };
+  });
+  const qbankSearch = document.querySelector("#qbank-search-input");
+  if (qbankSearch) {
+    qbankSearch.oninput = (e) => {
+      const pos = e.target.selectionStart;
+      qbankFilter.search = e.target.value;
+      qbankFilter.limit = 18;
+      render();
+      const restored = document.querySelector("#qbank-search-input");
+      if (restored) {
+        restored.focus();
+        try {
+          restored.setSelectionRange(pos, pos);
+        } catch (_) {}
+      }
+    };
+  }
+  document.querySelector("#qbank-reset-btn")?.addEventListener("click", () => {
+    qbankFilter = { source: "all", level: "all", status: "all", search: "", limit: 18 };
+    render();
+  });
+  document.querySelector("#qbank-load-more")?.addEventListener("click", () => {
+    qbankFilter.limit = (qbankFilter.limit || 18) + 24;
+    render();
+  });
+  document.querySelectorAll("[data-qbank-toggle-sandbox]").forEach((btn) => {
+    btn.onclick = () => {
+      const qid = btn.dataset.qbankToggleSandbox;
+      mcqSandboxOpen[qid] = !mcqSandboxOpen[qid];
+      render();
+    };
+  });
+  document.querySelectorAll("[data-qbank-editor]").forEach((ed) => {
+    const qid = ed.dataset.qbankEditor;
+    ed.oninput = () => {
+      mcqSandboxDraft[qid] = ed.value;
+    };
+  });
+  document.querySelectorAll("[data-qbank-run]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (mcqSandboxBusy) return;
+      const qid = btn.dataset.qbankRun;
+      const q = getAllMcqs().find((item) => item.id === qid);
+      const code = mcqSandboxDraft[qid] ?? q?.code ?? "";
+      mcqSandboxBusy = true;
+      render();
+      const res = await executeRawPython(code);
+      mcqSandboxBusy = false;
+      mcqSandboxOutput[qid] = res.error ? `✗ ${res.error}` : res.stdout || "(No output printed)";
+      render();
+    };
+  });
 }
 
 const WORKER_SOURCE = `
@@ -2512,13 +2919,13 @@ self.onmessage = async (event) => {
     const payload = JSON.stringify({ source, name, tests });
     pyodide.globals.set("__payload_json", payload);
     const rawResult = await pyodide.runPythonAsync(\`
-import json, os
+import json, os, sys, io
 
 def __run_suite():
     data = json.loads(__payload_json)
     source = data["source"]
-    func_name = data["name"]
-    tests = data["tests"]
+    func_name = data.get("name")
+    tests = data.get("tests") or []
 
     for fname in ("practice.txt", "notes.txt", "quiz.txt"):
         if os.path.exists(fname):
@@ -2526,6 +2933,23 @@ def __run_suite():
                 os.remove(fname)
             except Exception:
                 pass
+
+    if not func_name:
+        buf = io.StringIO()
+        old_out, old_err = sys.stdout, sys.stderr
+        sys.stdout = buf
+        sys.stderr = buf
+        env = {}
+        try:
+            exec(source, env)
+            return json.dumps({"stdout": buf.getvalue().rstrip("\\n")})
+        except Exception as exc:
+            out_so_far = buf.getvalue()
+            err_msg = f"{type(exc).__name__}: {exc}"
+            return json.dumps({"error": (out_so_far + "\\n" + err_msg).strip() if out_so_far else err_msg})
+        finally:
+            sys.stdout = old_out
+            sys.stderr = old_err
 
     env = {}
     try:
@@ -2562,6 +2986,10 @@ __run_suite()
   }
 };
 `;
+
+function executeRawPython(source) {
+  return executePython(source, { name: null, tests: [] });
+}
 
 function executePython(source, challenge) {
   return new Promise((resolve) => {
@@ -2693,6 +3121,67 @@ window.onhashchange = () => {
   selected = null;
   render();
 };
+
+// Global interactive keyboard shortcuts for MCQs and Code Editors
+window.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName ? e.target.tagName : "").toLowerCase();
+
+  // Cmd/Ctrl + Enter inside code editors runs Python tests immediately
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    if (e.target?.id === "code") {
+      e.preventDefault();
+      document.querySelector("#run")?.click();
+      return;
+    }
+    if (e.target?.id === "ladder-code") {
+      e.preventDefault();
+      document.querySelector("#ladder-run")?.click();
+      return;
+    }
+  }
+
+  // Ignore regular single-key hotkeys while typing in inputs/textareas
+  if (tag === "textarea" || tag === "input" || e.metaKey || e.ctrlKey || e.altKey) {
+    return;
+  }
+
+  const key = e.key.toLowerCase();
+  const optMap = { "1": 0, a: 0, "2": 1, b: 1, "3": 2, c: 2, "4": 3, d: 3 };
+  if (key in optMap) {
+    const idx = optMap[key];
+    const optBtn =
+      document.querySelector(`[data-option="${idx}"]`) ||
+      document.querySelector(`[data-drill-option="${idx}"]`);
+    if (optBtn && !optBtn.disabled) {
+      e.preventDefault();
+      optBtn.click();
+    }
+    return;
+  }
+
+  if (e.key === "Enter") {
+    const actionBtn =
+      document.querySelector("#check") ||
+      document.querySelector("#next") ||
+      document.querySelector("#drill-check") ||
+      document.querySelector("#drill-next");
+    if (actionBtn && !actionBtn.disabled) {
+      e.preventDefault();
+      actionBtn.click();
+    }
+    return;
+  }
+
+  if (key === "h") {
+    const hintBtn =
+      document.querySelector("#quiz-hint") ||
+      document.querySelector("#drill-hint");
+    if (hintBtn && !hintBtn.disabled) {
+      e.preventDefault();
+      hintBtn.click();
+    }
+  }
+});
 
 function init() {
   const synced = checkUrlSyncImport();
