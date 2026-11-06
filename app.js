@@ -94,12 +94,9 @@ function migrateState(loaded) {
   s.ladder = s.ladder && typeof s.ladder === "object" ? s.ladder : {};
   s.ladder.passed = Array.isArray(s.ladder.passed) ? s.ladder.passed : [];
   s.ladder.skipped = Array.isArray(s.ladder.skipped) ? s.ladder.skipped : [];
+  // Strict progression: only genuinely passed challenges count toward unlock & completion
   s.ladder.completed = [
-    ...new Set([
-      ...(s.ladder.passed || []),
-      ...(s.ladder.skipped || []),
-      ...(Array.isArray(s.ladder.completed) ? s.ladder.completed : []),
-    ]),
+    ...new Set(s.ladder.passed || []),
   ];
   s.ladder.drafts = s.ladder.drafts && typeof s.ladder.drafts === "object" ? s.ladder.drafts : {};
   s.ladder.hints = s.ladder.hints && typeof s.ladder.hints === "object" ? s.ladder.hints : {};
@@ -777,7 +774,7 @@ function dashboard() {
   const weakEntries = Object.entries(state.topicStats || {}).filter(
     ([, st]) => st.weak,
   );
-  const ladderDone = (state.ladder?.completed || []).length;
+  const ladderDone = (state.ladder?.passed || []).length;
   const nextLadderStep = Math.min(50, ladderDone + 1);
   const nextLadderProb = codingLadder.find((p) => p.step === nextLadderStep);
   const hasAnyProgress =
@@ -792,7 +789,7 @@ function dashboard() {
           <div class="eyebrow" style="color:var(--green)">⚡ RESUME WHERE YOU LEFT OFF</div>
           <h2 style="margin:6px 0 8px">Your Progress is Saved</h2>
           <div class="resume-badges">
-            <span class="status-pill good">⌗ Ladder: #${nextLadderStep} of 50 ${ladderDone ? `(${ladderDone} finished)` : ""}</span>
+            <span class="status-pill good">⌗ Ladder: #${nextLadderStep} of 50 ${ladderDone ? `(${ladderDone} passed)` : ""}</span>
             <span class="status-pill ${s && s.date === day() && s.phase !== "done" ? "weak" : "learning"}">
               ◈ Daily Round: ${done ? "Completed today ✓" : s && s.date === day() ? `In progress (${s.answers.length}/${s.questions.length} answered)` : "Ready to start"}
             </span>
@@ -871,27 +868,27 @@ function dashboard() {
     </section>
     <section class="panel">
       <h3>50-Question Sequential Coding Ladder</h3>
-      <p class="muted" style="margin-top:4px">Separate from your daily round—50 level-wise Python coding problems where finishing Question #k unlocks Question #(k+1).</p>
+      <p class="muted" style="margin-top:4px">Separate from your daily round—50 level-wise Python coding problems where genuinely passing Question #k unlocks Question #(k+1). Strict progression: no solutions or skips.</p>
       <div class="steps" style="margin-top:16px">
         <div class="step">
           <b>L1</b>
           <div>
             <strong>Easy · Questions #1–#20</strong>
-            <p>${state.ladder.completed.filter((n) => n <= 20).length} / 20 finished · Core syntax, strings, lists &amp; loops</p>
+            <p>${state.ladder.passed.filter((n) => n <= 20).length} / 20 passed · Core syntax, strings, lists &amp; loops</p>
           </div>
         </div>
         <div class="step">
           <b>L2</b>
           <div>
             <strong>Medium · Questions #21–#38</strong>
-            <p>${state.ladder.completed.filter((n) => n >= 21 && n <= 38).length} / 18 finished · Dicts, recursion, files &amp; OOP</p>
+            <p>${state.ladder.passed.filter((n) => n >= 21 && n <= 38).length} / 18 passed · Dicts, recursion, files &amp; OOP</p>
           </div>
         </div>
         <div class="step">
           <b>L3</b>
           <div>
             <strong>Hard · Questions #39–#50</strong>
-            <p>${state.ladder.completed.filter((n) => n >= 39).length} / 12 finished · Sliding window, stacks, DP &amp; matrices</p>
+            <p>${state.ladder.passed.filter((n) => n >= 39).length} / 12 passed · Sliding window, stacks, DP &amp; matrices</p>
           </div>
         </div>
       </div>
@@ -1129,7 +1126,7 @@ function coding() {
 // ============================================================================
 function isLadderUnlocked(stepNum) {
   if (stepNum <= 1) return true;
-  return (state.ladder?.completed || []).includes(stepNum - 1);
+  return (state.ladder?.passed || []).includes(stepNum - 1);
 }
 
 function ladderPage(stepParam) {
@@ -1140,25 +1137,24 @@ function ladderPage(stepParam) {
       return '<p>Coding challenge not found.</p><a href="#ladder">← Back to 50-Code Ladder</a>';
     }
     if (!isLadderUnlocked(stepNum)) {
+      const currentUnlocked = (state.ladder.passed?.length || 0) + 1;
       return `<div class="quiz panel">
         <span class="eyebrow">🔒 LOCKED CHALLENGE · STEP #${stepNum}</span>
-        <h2>Finish Question #${stepNum - 1} first to unlock Question #${stepNum}</h2>
-        <p class="sub">Each question in the 50-Code Ladder unlocks sequentially as soon as the preceding question is finished.</p>
-        <a class="primary" href="#ladder/${Math.min(50, (state.ladder.completed.length || 0) + 1)}">Go to current unlocked question (#${Math.min(50, (state.ladder.completed.length || 0) + 1)}) →</a>
+        <h2>Pass Question #${stepNum - 1} to unlock Question #${stepNum}</h2>
+        <p class="sub">The 50-Code Ladder requires strict sequential progression. You must pass all test cases on Question #${stepNum - 1} before Question #${stepNum} unlocks.</p>
+        <a class="primary" href="#ladder/${Math.min(50, currentUnlocked)}">Go to current unlocked question (#${Math.min(50, currentUnlocked)}) →</a>
       </div>`;
     }
     return ladderProblemPage(problem);
   }
 
-  const completed = state.ladder.completed || [];
   const passed = state.ladder.passed || [];
-  const skipped = state.ladder.skipped || [];
-  const nextStep = Math.min(50, completed.length + 1);
+  const nextStep = Math.min(50, passed.length + 1);
   const filter = state.ladder.filter || "all";
 
-  const easyDone = completed.filter((s) => s <= 20).length;
-  const medDone = completed.filter((s) => s >= 21 && s <= 38).length;
-  const hardDone = completed.filter((s) => s >= 39).length;
+  const easyDone = passed.filter((s) => s <= 20).length;
+  const medDone = passed.filter((s) => s >= 21 && s <= 38).length;
+  const hardDone = passed.filter((s) => s >= 39).length;
 
   const filteredLadder = codingLadder.filter((item) => {
     if (filter === "easy") return item.level === 0;
@@ -1172,7 +1168,7 @@ function ladderPage(stepParam) {
     <div>
       <div class="eyebrow">LEVEL-WISE SEQUENTIAL CODING PROGRESSION</div>
       <h1>The 50-Question Coding Ladder</h1>
-      <p class="sub">Each new coding question unlocks as soon as the preceding question is finished. Build from Easy (#1–#20) to Medium (#21–#38) to Hard (#39–#50).</p>
+      <p class="sub">Strict progression: each new coding question unlocks only when you pass all test cases on the preceding question. Build from Easy (#1–#20) to Medium (#21–#38) to Hard (#39–#50).</p>
     </div>
     <a class="primary" href="#ladder/${nextStep}">Continue at #${nextStep} →</a>
   </div>
@@ -1206,7 +1202,7 @@ function ladderPage(stepParam) {
 
   <div class="ladder-filter-bar">
     ${[
-      ["all", `All 50 Questions (${completed.length}/50 done · ${passed.length} passed${skipped.length ? ` · ${skipped.length} skipped` : ""})`],
+      ["all", `All 50 Questions (${passed.length}/50 passed)`],
       ["easy", "Level 1: Easy (#1–#20)"],
       ["medium", "Level 2: Medium (#21–#38)"],
       ["hard", "Level 3: Hard (#39–#50)"],
@@ -1224,15 +1220,12 @@ function ladderPage(stepParam) {
       .map((item) => {
         const unlocked = isLadderUnlocked(item.step);
         const isPassed = passed.includes(item.step);
-        const isSkipped = !isPassed && skipped.includes(item.step);
-        const isCurrent = unlocked && !completed.includes(item.step);
+        const isCurrent = unlocked && !isPassed;
         const statusText = isPassed
           ? "✓ Passed"
-          : isSkipped
-            ? "↷ Skipped (Solution viewed)"
-            : isCurrent
-              ? "🔓 Unlocked · Up Next"
-              : `🔒 Finish #${item.step - 1} to unlock`;
+          : isCurrent
+            ? "🔓 Unlocked · Up Next"
+            : `🔒 Pass #${item.step - 1} to unlock`;
 
         return `<a class="ladder-card ${isPassed ? "passed" : ""} ${isCurrent ? "current-unlock" : ""} ${!unlocked ? "locked" : ""}" href="${unlocked ? `#ladder/${item.step}` : "#ladder"}" data-locked-step="${!unlocked ? item.step : ""}">
           <div style="display:flex;align-items:center;gap:14px">
@@ -1256,8 +1249,6 @@ function ladderPage(stepParam) {
 function ladderProblemPage(problem) {
   const step = problem.step;
   const isPassed = state.ladder.passed.includes(step);
-  const isSkipped = state.ladder.skipped.includes(step);
-  const isCompleted = state.ladder.completed.includes(step);
   const hintCount = state.ladder.hints[step] || 0;
   const hints = problem.hints || [];
   const draft =
@@ -1267,7 +1258,7 @@ function ladderProblemPage(problem) {
   return `<div class="quiz">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
       <a class="muted" href="#ladder">← Back to 50-Code Ladder</a>
-      <span class="muted">Passed: ${state.ladder.passed.length} / 50 · Skipped: ${state.ladder.skipped.length}</span>
+      <span class="muted">Passed: ${state.ladder.passed.length} / 50 · Strict Progression</span>
     </div>
     <div class="lesson-heading" style="margin:18px 0">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -1297,20 +1288,6 @@ function ladderProblemPage(problem) {
           : ""
       }
 
-      ${
-        isSkipped && problem.solution
-          ? `<div class="solution-box">
-              <div class="solution-head">
-                <strong>Solution &amp; Explanation</strong>
-                <span class="skipped-badge">↷ Marked Skipped · Total passed count remains ${state.ladder.passed.length}</span>
-              </div>
-              <pre>${escapeHtml(problem.solution)}</pre>
-              ${problem.solutionWhy ? `<p style="margin:8px 0 12px">${escapeHtml(problem.solutionWhy)}</p>` : ""}
-              <button class="secondary" id="ladder-load-sol" data-step="${step}">Copy solution into editor</button>
-            </div>`
-          : ""
-      }
-
       <label class="muted" for="ladder-code">YOUR SOLUTION · PYTHON 3</label>
       <textarea id="ladder-code" class="editor" spellcheck="false">${escapeHtml(draft)}</textarea>
       <div id="ladder-output" class="test" role="status">${escapeHtml(
@@ -1319,9 +1296,7 @@ function ladderProblemPage(problem) {
           : ladderTestOutput[step] ||
               (isPassed
                 ? "✓ Passed! Question #" + Math.min(50, step + 1) + " is unlocked."
-                : isSkipped
-                  ? "↷ Solution viewed (marked skipped). Question #" + Math.min(50, step + 1) + " is unlocked."
-                  : "Pass all test cases (or view solution & skip) to finish #" + step + " and unlock #" + Math.min(50, step + 1) + "."),
+                : "Pass all test cases to finish #" + step + " and unlock #" + Math.min(50, step + 1) + ". (Strict ladder — solutions and skipping are disabled)"),
       )}</div>
 
       <div class="actions">
@@ -1331,19 +1306,14 @@ function ladderProblemPage(problem) {
               ? `<button class="hint-btn" id="ladder-hint" data-step="${step}">💡 ${hintCount === 0 ? `Hint (1/${hints.length})` : `Next hint (${hintCount + 1}/${hints.length})`}</button>`
               : ""
           }
-          ${
-            !isPassed && !isSkipped && problem.solution
-              ? `<button class="skip-btn" id="ladder-skip" data-step="${step}">Show solution &amp; skip</button>`
-              : ""
-          }
         </div>
         <div class="action-group">
           <button id="ladder-run" data-step="${step}" class="primary" ${ladderBusy ? "disabled" : ""}>${ladderBusy ? "Running…" : "Run tests ▷"}</button>
           ${
-            isCompleted && step < 50
-              ? `<a class="primary" href="#ladder/${step + 1}">Next Unlocked Question (#${step + 1}) →</a>`
-              : isCompleted && step === 50
-                ? `<a class="primary" href="#ladder">🎉 All 50 Completed! Back to Ladder</a>`
+            isPassed && step < 50
+              ? `<a class="primary" href="#ladder/${step + 1}">Next Question (#${step + 1}) →</a>`
+              : isPassed && step === 50
+                ? `<a class="primary" href="#ladder">🎉 All 50 Passed! Back to Ladder</a>`
                 : ""
           }
         </div>
@@ -1599,7 +1569,7 @@ function progress() {
     <div class="stat">
       <label>⌗ 50-Code Ladder Passed</label>
       <strong>${state.ladder.passed.length} <span style="font-size:14px">/ 50</span></strong>
-      <small>${state.ladder.completed.length} unlocked (${state.ladder.skipped.length} skipped)</small>
+      <small>Strict sequential unlock (${50 - state.ladder.passed.length} remaining)</small>
     </div>
   </div>
 
@@ -1659,9 +1629,9 @@ function progress() {
         <div class="hbar-row">
           <div class="hbar-head">
             <span><strong>⌗ 50-Question Coding Ladder</strong></span>
-            <strong>${state.ladder.passed.length} passed · ${state.ladder.completed.length} / 50 finished</strong>
+            <strong>${state.ladder.passed.length} / 50 passed (Strict sequential)</strong>
           </div>
-          <div class="hbar-track"><div class="hbar-fill good" style="width:${(state.ladder.completed.length / 50) * 100}%"></div></div>
+          <div class="hbar-track"><div class="hbar-fill good" style="width:${(state.ladder.passed.length / 50) * 100}%"></div></div>
         </div>
       </div>
     </div>
@@ -1981,7 +1951,7 @@ function bind() {
       card.onclick = (e) => {
         e.preventDefault();
         const stNum = Number(card.dataset.lockedStep);
-        toast(`🔒 Finish Question #${stNum - 1} first to unlock Question #${stNum}!`);
+        toast(`🔒 Pass Question #${stNum - 1} first to unlock Question #${stNum}!`);
       };
     }
   });
@@ -2019,8 +1989,7 @@ function bind() {
       state.ladder.drafts[step] = source;
       save();
 
-      const isAlreadySkipped = (state.ladder.skipped || []).includes(step);
-      const invalidMsg = checkInvalidFastOrPaste(timerKey, isAlreadySkipped);
+      const invalidMsg = checkInvalidFastOrPaste(timerKey, false);
       if (invalidMsg) {
         ladderTestOutput[step] = invalidMsg;
         toast("⚠ Invalid because it got copy-pasted!");
@@ -2038,18 +2007,18 @@ function bind() {
         data.results.every((r) => r.pass);
 
       if (allPassed) {
-        if (!state.ladder.skipped.includes(step) && !state.ladder.passed.includes(step)) {
+        if (!state.ladder.passed.includes(step)) {
           state.ladder.passed.push(step);
           recordTopicAttempt(problem.topic, true);
         }
         if (!state.ladder.completed.includes(step)) {
           state.ladder.completed.push(step);
-          toast(
-            step < 50
-              ? `🎉 Question #${step} passed! Question #${step + 1} is now unlocked.`
-              : "🏆 Congratulations! You finished all 50 Coding Ladder challenges!",
-          );
         }
+        toast(
+          step < 50
+            ? `🎉 Question #${step} passed! Question #${step + 1} is now unlocked.`
+            : "🏆 Congratulations! You finished all 50 Coding Ladder challenges!",
+        );
         save();
       }
       if (location.hash.startsWith("#ladder/")) render();
@@ -2061,31 +2030,6 @@ function bind() {
     state.ladder.hints[step] = (state.ladder.hints[step] || 0) + 1;
     save();
     render();
-  });
-
-  document.querySelector("#ladder-skip")?.addEventListener("click", (e) => {
-    const step = Number(e.currentTarget.dataset.step);
-    if (!state.ladder.skipped.includes(step)) {
-      state.ladder.skipped.push(step);
-    }
-    if (!state.ladder.completed.includes(step)) {
-      state.ladder.completed.push(step);
-    }
-    save();
-    toast(
-      `Solution shown & marked skipped (passed count stays ${state.ladder.passed.length}). Question #${Math.min(50, step + 1)} unlocked!`,
-    );
-    render();
-  });
-
-  document.querySelector("#ladder-load-sol")?.addEventListener("click", (e) => {
-    const step = Number(e.currentTarget.dataset.step);
-    const problem = codingLadder.find((p) => p.step === step);
-    if (problem?.solution) {
-      state.ladder.drafts[step] = problem.solution;
-      save();
-      render();
-    }
   });
 
   // Daily Code Challenge editor bindings
