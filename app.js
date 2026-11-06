@@ -331,6 +331,74 @@ function recordTopicAttempt(rawTopic, isCorrect, chapter) {
   }
 }
 
+// 4-Color Performance Spectrum based on performance level:
+// Red (<40%), Orange (40-64%), Yellow (65-79%), Green (80-100% or Mastered), Grey (Unseen)
+function getPerformanceTier(st) {
+  if (!st || !st.total) {
+    return {
+      tier: "grey",
+      colorClass: "perf-grey",
+      barClass: "perf-grey",
+      label: "○ Not tested yet",
+      pct: null,
+    };
+  }
+
+  const pct = Math.round((st.correct / st.total) * 100);
+
+  if (st.mastered || pct >= 80) {
+    return {
+      tier: "green",
+      colorClass: "perf-green",
+      barClass: "perf-green",
+      label: st.mastered ? `✓ Mastered (${pct}%)` : `✓ Strong (${pct}%)`,
+      pct,
+    };
+  }
+
+  if (pct >= 65) {
+    return {
+      tier: "yellow",
+      colorClass: "perf-yellow",
+      barClass: "perf-yellow",
+      label: st.weak
+        ? `↗ In Progress (${st.recoveryCorrect || 0}/3 recovery · ${pct}%)`
+        : `↗ In Progress (${pct}%)`,
+      pct,
+    };
+  }
+
+  if (pct >= 40) {
+    return {
+      tier: "orange",
+      colorClass: "perf-orange",
+      barClass: "perf-orange",
+      label: st.weak
+        ? `⚠ Weak (${st.recoveryCorrect || 0}/3 recovery · ${pct}%)`
+        : `⚠ Needs Work (${pct}%)`,
+      pct,
+    };
+  }
+
+  // < 40% (e.g. 0% - 39%)
+  return {
+    tier: "red",
+    colorClass: "perf-red",
+    barClass: "perf-red",
+    label: st.weak
+      ? `⚠ Critical (${st.recoveryCorrect || 0}/3 recovery · ${pct}%)`
+      : `⚠ Critical (${pct}%)`,
+    pct,
+  };
+}
+
+function getRecoveryBarClass(rec) {
+  if (rec >= 3) return "perf-green";
+  if (rec === 2) return "perf-yellow";
+  if (rec === 1) return "perf-orange";
+  return "perf-red";
+}
+
 // Record a correctly answered MCQ so it is NEVER repeated, and advance the 50-question ratio cycle
 function recordMasteredMcq(q) {
   if (!q || !q.id) return;
@@ -930,15 +998,17 @@ function dashboard() {
              .slice(0, 4)
              .map(([tName, st]) => {
                const meta = TOPIC_META.find((m) => m.name === tName) || TOPIC_META[0];
-               const acc = st.total ? Math.round((st.correct / st.total) * 100) : 0;
+               const perf = getPerformanceTier(st);
+               const rec = st.recoveryCorrect || 0;
+               const recBarClass = getRecoveryBarClass(rec);
                return `<div class="weak-card">
                  <div style="display:flex;justify-content:space-between;align-items:center">
-                   <span class="status-pill weak">⚠ Weak Topic · ${acc}% accuracy</span>
-                   <span class="muted">Recovery: ${st.recoveryCorrect || 0} / 3 correct</span>
+                   <span class="status-pill ${perf.colorClass}">${perf.label}</span>
+                   <span class="muted">Recovery: ${rec} / 3 correct</span>
                  </div>
                  <h4>${escapeHtml(tName)}</h4>
-                 <div class="hbar-track"><div class="hbar-fill weak" style="width:${((st.recoveryCorrect || 0) / 3) * 100}%"></div></div>
-                 <p>Answer ${3 - (st.recoveryCorrect || 0)} more question${3 - (st.recoveryCorrect || 0) === 1 ? "" : "s"} in this topic correctly to mark it as <strong>Good / Mastered</strong>.</p>
+                 <div class="hbar-track"><div class="hbar-fill ${recBarClass}" style="width:${Math.max(8, (rec / 3) * 100)}%"></div></div>
+                 <p>Answer ${3 - rec} more question${3 - rec === 1 ? "" : "s"} in this topic correctly to mark it as <strong>Good / Mastered</strong>.</p>
                  <div class="action-group" style="margin-top:4px">
                    <a class="primary" href="#topic/${meta.id}" style="padding:8px 13px;font-size:12px">🎯 Explore &amp; practice topic →</a>
                    <a class="secondary" href="#concepts/ch${meta.chapter}" style="padding:8px 13px;font-size:12px">📖 Read Ch ${meta.chapter}</a>
@@ -1542,8 +1612,8 @@ function topicPage(topicId) {
         <h1>${escapeHtml(meta.name)}</h1>
         <p class="sub">${lesson ? escapeHtml(lesson.summary) : ""}</p>
       </div>
-      <span class="status-pill ${st.weak ? "weak" : st.mastered ? "good" : "learning"}" style="font-size:12px;padding:7px 14px">
-        ${st.weak ? `⚠ Weak Topic (${st.recoveryCorrect || 0}/3 to become Good)` : st.mastered ? "✓ Became Good (Mastered)" : "↗ Ready to Master"}
+      <span class="status-pill ${getPerformanceTier(st).colorClass}" style="font-size:12px;padding:7px 14px">
+        ${getPerformanceTier(st).label}
       </span>
     </div>
 
@@ -1698,9 +1768,17 @@ function progress() {
                   const pct = Math.round((r.score / r.total) * 100);
                   const heightPx = Math.max(6, Math.round((pct / 100) * 138));
                   const shortDate = r.date.slice(5);
+                  const vbarClass =
+                    pct < 40
+                      ? "perf-red"
+                      : pct < 65
+                        ? "perf-orange"
+                        : pct < 80
+                          ? "perf-yellow"
+                          : "perf-green";
                   return `<div class="vbar-col" title="${r.date}: ${r.score}/${r.total} (${pct}%)">
                     <span class="vbar-val">${pct}%</span>
-                    <div class="vbar-fill ${pct < 70 ? "below" : ""}" style="height:${heightPx}px"></div>
+                    <div class="vbar-fill ${vbarClass}" style="height:${heightPx}px"></div>
                     <span class="vbar-label">${shortDate}</span>
                   </div>`;
                 })
@@ -1762,15 +1840,16 @@ function progress() {
             ${weakTopics
               .map((meta) => {
                 const st = state.topicStats[meta.name];
-                const acc = st.total ? Math.round((st.correct / st.total) * 100) : 0;
+                const perf = getPerformanceTier(st);
                 const rec = st.recoveryCorrect || 0;
+                const recBarClass = getRecoveryBarClass(rec);
                 return `<div class="weak-card">
                   <div style="display:flex;justify-content:space-between;align-items:center">
-                    <span class="status-pill weak">⚠ Weak · ${acc}% (${st.correct}/${st.total})</span>
+                    <span class="status-pill ${perf.colorClass}">${perf.label}</span>
                     <span class="muted">Recovery: ${rec} / 3 correct</span>
                   </div>
                   <h4>${escapeHtml(meta.name)}</h4>
-                  <div class="hbar-track"><div class="hbar-fill weak" style="width:${(rec / 3) * 100}%"></div></div>
+                  <div class="hbar-track"><div class="hbar-fill ${recBarClass}" style="width:${Math.max(8, (rec / 3) * 100)}%"></div></div>
                   <p>Get <strong>${3 - rec} more</strong> correct answer${3 - rec === 1 ? "" : "s"} in ${escapeHtml(meta.name)} to mark it as <strong>Good / Mastered</strong>.</p>
                   <div class="action-group">
                     <a class="primary" href="#topic/${meta.id}" style="padding:8px 14px;font-size:12px">🎯 Explore &amp; practice topic →</a>
@@ -1793,7 +1872,7 @@ function progress() {
               ${masteredTopics
                 .map(
                   (meta) =>
-                    `<a class="status-pill good" href="#topic/${meta.id}" style="padding:6px 12px;font-size:12px">✓ ${escapeHtml(meta.name)} · Mastered</a>`,
+                    `<a class="status-pill perf-green" href="#topic/${meta.id}" style="padding:6px 12px;font-size:12px">✓ ${escapeHtml(meta.name)} · Mastered</a>`,
                 )
                 .join("")}
             </div>
@@ -1806,7 +1885,17 @@ function progress() {
     <div class="eyebrow">TOPIC-BY-TOPIC PERFORMANCE BARS</div>
     <h2 style="margin:6px 0 4px">All 13 Python Topics · Accuracy &amp; Mastery</h2>
     <p class="muted" style="margin:0">Click <strong>Explore &amp; Practice</strong> on any topic to review its reference tables and take a targeted quiz.</p>
-    <div class="hbar-list" style="margin-top:18px">
+
+    <div class="perf-legend" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 12px;font-size:11.5px">
+      <span style="font-weight:600;color:var(--muted);margin-right:2px">Performance Levels:</span>
+      <span class="status-pill perf-red">● Critical (&lt;40%)</span>
+      <span class="status-pill perf-orange">● Needs Work (40–64%)</span>
+      <span class="status-pill perf-yellow">● In Progress (65–79%)</span>
+      <span class="status-pill perf-green">● Strong / Mastered (80–100%)</span>
+      <span class="status-pill perf-grey">○ Not Tested</span>
+    </div>
+
+    <div class="hbar-list" style="margin-top:14px">
       ${TOPIC_META.map((meta) => {
         const st = state.topicStats?.[meta.name] || {
           correct: 0,
@@ -1815,35 +1904,22 @@ function progress() {
           mastered: false,
           recoveryCorrect: 0,
         };
-        const pct = st.total ? Math.round((st.correct / st.total) * 100) : 0;
-        const statusClass = st.weak
-          ? "weak"
-          : st.mastered
-            ? "good"
-            : st.total
-              ? "learning"
-              : "unseen";
-        const statusLabel = st.weak
-          ? `⚠ Weak (${st.recoveryCorrect || 0}/3 recovery)`
-          : st.mastered
-            ? "✓ Became Good (Mastered)"
-            : st.total
-              ? `↗ In Progress (${pct}%)`
-              : "○ Not tested yet";
+        const perf = getPerformanceTier(st);
+        const fillWidth = st.total ? Math.max(5, perf.pct) : 0;
 
         return `<div class="hbar-row">
           <div class="hbar-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <strong>Ch ${String(meta.chapter).padStart(2, "0")} · ${escapeHtml(meta.name)}</strong>
-              <span class="status-pill ${statusClass}">${statusLabel}</span>
+              <span class="status-pill ${perf.colorClass}">${perf.label}</span>
             </div>
             <div style="display:flex;align-items:center;gap:12px">
-              <span class="muted">${st.correct} / ${st.total} correct (${st.total ? pct + "%" : "—"})</span>
+              <span class="muted">${st.correct} / ${st.total} correct (${st.total ? perf.pct + "%" : "—"})</span>
               <a class="secondary" href="#topic/${meta.id}" style="padding:5px 11px;font-size:11.5px">Explore &amp; Practice →</a>
             </div>
           </div>
           <div class="hbar-track">
-            <div class="hbar-fill ${st.weak ? "weak" : st.mastered ? "good" : ""}" style="width:${st.total ? Math.max(4, pct) : 0}%"></div>
+            <div class="hbar-fill ${perf.barClass}" style="width:${fillWidth}%"></div>
           </div>
         </div>`;
       }).join("")}
