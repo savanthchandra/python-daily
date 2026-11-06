@@ -34,7 +34,10 @@
     <main>
       <header>
         <span id="breadcrumb">Workspace / Today’s practice</span>
-        <span id="date"></span>
+        <div style="display:flex;align-items:center;gap:12px">
+          <button id="open-sync-btn" class="sync-pill-btn" title="Sync progress across devices or browsers">🔄 Sync &amp; Backup</button>
+          <span id="date"></span>
+        </div>
       </header>
       <div id="app"></div>
       <footer>
@@ -45,6 +48,45 @@
         </span>
       </footer>
     </main>
+    <div id="sync-modal-overlay" class="modal-overlay" style="display:none">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">PROGRESS BACKUP &amp; CROSS-DEVICE SYNC</div>
+            <h2 style="margin:4px 0 0">Sync Your Python Daily Progress</h2>
+          </div>
+          <button class="modal-close-btn" id="sync-modal-close" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted" style="margin-top:0">Your progress (completed sessions, mastered questions, 50-Code Ladder steps, topic accuracy) is stored securely in your browser. Use this tool to transfer it anywhere or keep a backup.</p>
+
+          <div class="sync-option-card">
+            <strong>⚡ 1-Click Shareable Sync Link</strong>
+            <p class="muted">Generate a unique link containing your progress. Opening this link on your phone, in another browser, or on the public website automatically restores everything with 1 click!</p>
+            <div class="action-group">
+              <button class="primary" id="btn-copy-sync-link">📋 Copy 1-Click Sync Link</button>
+              <span id="sync-link-copied" class="status-pill good" style="display:none">✓ Copied to clipboard!</span>
+            </div>
+          </div>
+
+          <div class="sync-option-card">
+            <strong>💾 Export or Restore via JSON</strong>
+            <p class="muted">Download a backup file or paste sync data below to restore your progress:</p>
+            <div class="action-group" style="margin-bottom:12px">
+              <button class="secondary" id="btn-download-json">Download JSON File ↓</button>
+              <button class="secondary" id="btn-copy-raw-json">Copy JSON to Clipboard</button>
+            </div>
+            <label for="sync-import-textarea" class="muted" style="display:block;margin-bottom:6px">Or paste your progress JSON / sync code below to restore:</label>
+            <textarea id="sync-import-textarea" class="sync-textarea" placeholder="Paste your progress JSON here..."></textarea>
+            <div class="action-group" style="margin-top:10px">
+              <button class="primary" id="btn-perform-import">Restore Progress Now →</button>
+              <input type="file" id="sync-file-input" accept=".json" style="display:none" />
+              <button class="secondary" id="btn-trigger-file-upload">Upload .json file</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="toast" role="status"></div>
     <script src="handbook.js"></script>
     <script src="questions.js"></script>

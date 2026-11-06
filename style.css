@@ -1857,3 +1857,126 @@ pre {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* === PROGRESS SYNC MODAL & RESUME HERO CARD === */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 32, 25, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.modal-dialog {
+  background: #fff;
+  border-radius: 14px;
+  max-width: 620px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 24px 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: 0;
+  font-size: 18px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.modal-close-btn:hover {
+  background: #f1f4ee;
+  color: var(--ink);
+}
+
+.modal-body {
+  padding: 24px 28px;
+}
+
+.sync-option-card {
+  background: #fafcf8;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-top: 14px;
+}
+
+.sync-textarea {
+  width: 100%;
+  height: 90px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: 12px "JetBrains Mono", monospace;
+  background: #fff;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.resume-hero-card {
+  background: linear-gradient(135deg, #edf5e8 0%, #e2eedb 100%);
+  border: 1.5px solid #bdd5b4;
+  border-radius: 13px;
+  padding: 24px 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.resume-hero-main {
+  flex: 1;
+  min-width: 280px;
+}
+
+.resume-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.resume-hero-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sync-pill-btn {
+  background: #eaf1e4;
+  border: 1px solid #cedcc6;
+  color: var(--green-dark);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.15s;
+}
+
+.sync-pill-btn:hover {
+  background: #ddecd4;
+}

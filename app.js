@@ -62,46 +62,133 @@ const DIFFICULTY_TIERS = [
 const levels = DIFFICULTY_TIERS.map((t) => t.name);
 const diffLabels = ["Easy", "Medium", "Hard"];
 
-let state = { history: [], session: null };
-try {
-  const data = JSON.parse(localStorage.getItem(KEY));
-  if (data && Array.isArray(data.history)) state = data;
-} catch (e) {}
+const BACKUP_KEY = "python-daily-backup";
 
-// Initialize persistent state fields
-state.handbook ??= {
-  reviewed: [],
-  checks: {},
-  drafts: {},
-  passed: [],
-  skipped: [],
-};
-state.handbook.skipped ??= [];
-state.masteredMcqs ??= []; // IDs of MCQs answered correctly (never repeated!)
-state.masteredCodes ??= []; // IDs of daily coding problems passed
-state.difficultyTier ??= 0;
-state.cycleCounts ??= { 0: 0, 1: 0, 2: 0 }; // Progress within current 50-question threshold window
-state.topicStats ??= {}; // { [topicName]: { correct, total, weak, mastered, recoveryCorrect } }
-state.topicDrill ??= null; // Active topic mastery drill session
-state.ladder ??= {
-  passed: [], // step numbers (1..50) passed via tests
-  skipped: [], // step numbers (1..50) completed via Show Solution & Skip
-  completed: [], // step numbers (1..50) finished (unlocks step + 1)
-  drafts: {},
-  hints: {},
-  filter: "all",
-};
-state.ladder.passed ??= [];
-state.ladder.skipped ??= [];
-state.ladder.completed ??= [...new Set([...state.ladder.passed, ...state.ladder.skipped])];
-state.ladder.drafts ??= {};
-state.ladder.hints ??= {};
-state.ladder.filter ??= "all";
+// Robust state migration across website updates
+function migrateState(loaded) {
+  const s = loaded && typeof loaded === "object" ? loaded : {};
+  s.history = Array.isArray(s.history) ? s.history : [];
+  s.session = s.session && typeof s.session === "object" ? s.session : null;
+  s.masteredMcqs = Array.isArray(s.masteredMcqs) ? [...new Set(s.masteredMcqs)] : [];
+  s.masteredCodes = Array.isArray(s.masteredCodes) ? [...new Set(s.masteredCodes)] : [];
+  s.difficultyTier =
+    typeof s.difficultyTier === "number"
+      ? Math.max(0, Math.min(3, s.difficultyTier))
+      : 0;
+  s.cycleCounts =
+    s.cycleCounts && typeof s.cycleCounts === "object"
+      ? s.cycleCounts
+      : { 0: 0, 1: 0, 2: 0 };
+  s.topicStats = s.topicStats && typeof s.topicStats === "object" ? s.topicStats : {};
+  s.topicDrill = s.topicDrill && typeof s.topicDrill === "object" ? s.topicDrill : null;
+  s.lastRoute = typeof s.lastRoute === "string" ? s.lastRoute : "";
+  s.updatedAt = typeof s.updatedAt === "number" ? s.updatedAt : Date.now();
 
-if (state.session) {
-  state.session.skipped ??= [];
-  state.session.doneChallenges ??= [...(state.session.passed || [])];
-  state.session.codeHints ??= {};
+  s.handbook = s.handbook && typeof s.handbook === "object" ? s.handbook : {};
+  s.handbook.reviewed = Array.isArray(s.handbook.reviewed) ? s.handbook.reviewed : [];
+  s.handbook.checks = s.handbook.checks && typeof s.handbook.checks === "object" ? s.handbook.checks : {};
+  s.handbook.drafts = s.handbook.drafts && typeof s.handbook.drafts === "object" ? s.handbook.drafts : {};
+  s.handbook.passed = Array.isArray(s.handbook.passed) ? s.handbook.passed : [];
+  s.handbook.skipped = Array.isArray(s.handbook.skipped) ? s.handbook.skipped : [];
+
+  s.ladder = s.ladder && typeof s.ladder === "object" ? s.ladder : {};
+  s.ladder.passed = Array.isArray(s.ladder.passed) ? s.ladder.passed : [];
+  s.ladder.skipped = Array.isArray(s.ladder.skipped) ? s.ladder.skipped : [];
+  s.ladder.completed = [
+    ...new Set([
+      ...(s.ladder.passed || []),
+      ...(s.ladder.skipped || []),
+      ...(Array.isArray(s.ladder.completed) ? s.ladder.completed : []),
+    ]),
+  ];
+  s.ladder.drafts = s.ladder.drafts && typeof s.ladder.drafts === "object" ? s.ladder.drafts : {};
+  s.ladder.hints = s.ladder.hints && typeof s.ladder.hints === "object" ? s.ladder.hints : {};
+  s.ladder.filter = typeof s.ladder.filter === "string" ? s.ladder.filter : "all";
+
+  if (s.session) {
+    s.session.skipped = Array.isArray(s.session.skipped) ? s.session.skipped : [];
+    s.session.passed = Array.isArray(s.session.passed) ? s.session.passed : [];
+    s.session.doneChallenges = [
+      ...new Set([
+        ...(Array.isArray(s.session.doneChallenges) ? s.session.doneChallenges : []),
+        ...s.session.passed,
+      ]),
+    ];
+    s.session.codeHints =
+      s.session.codeHints && typeof s.session.codeHints === "object"
+        ? s.session.codeHints
+        : {};
+    s.session.drafts =
+      s.session.drafts && typeof s.session.drafts === "object"
+        ? s.session.drafts
+        : {};
+  }
+  return s;
+}
+
+function loadState() {
+  let loaded = null;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) loaded = JSON.parse(raw);
+  } catch (e) {}
+
+  if (!loaded) {
+    try {
+      const rawBackup = localStorage.getItem(BACKUP_KEY);
+      if (rawBackup) loaded = JSON.parse(rawBackup);
+    } catch (e) {}
+  }
+
+  return migrateState(loaded);
+}
+
+let state = loadState();
+
+function stateToBase64(obj) {
+  const text = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64ToState(b64) {
+  const normalized = b64.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const text = new TextDecoder().decode(bytes);
+  return JSON.parse(text);
+}
+
+function checkUrlSyncImport() {
+  const hash = location.hash;
+  const match = hash.match(/^#(?:sync|import)=([A-Za-z0-9_-]+)/);
+  if (!match) return false;
+  try {
+    const importedData = base64ToState(match[1]);
+    if (
+      importedData &&
+      (Array.isArray(importedData.history) ||
+        Array.isArray(importedData.masteredMcqs) ||
+        importedData.ladder)
+    ) {
+      state = migrateState(importedData);
+      save();
+      const targetRoute = state.lastRoute || "#today";
+      history.replaceState(
+        null,
+        document.title,
+        window.location.pathname + window.location.search + targetRoute,
+      );
+      toast("🎉 Progress restored successfully from sync link!");
+      return true;
+    }
+  } catch (err) {
+    console.error("Failed to parse sync payload:", err);
+  }
+  return false;
 }
 
 let selected = null,
@@ -159,7 +246,10 @@ function checkInvalidFastOrPaste(key, isSkipped = false) {
 
 function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    state.updatedAt = Date.now();
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(KEY, serialized);
+    localStorage.setItem(BACKUP_KEY, serialized);
   } catch (e) {
     toast("Storage is unavailable. Export your progress before leaving.");
   }
@@ -688,6 +778,56 @@ function dashboard() {
     ([, st]) => st.weak,
   );
   const ladderDone = (state.ladder?.completed || []).length;
+  const nextLadderStep = Math.min(50, ladderDone + 1);
+  const nextLadderProb = codingLadder.find((p) => p.step === nextLadderStep);
+  const hasAnyProgress =
+    state.history.length > 0 ||
+    state.masteredMcqs.length > 0 ||
+    ladderDone > 0 ||
+    Boolean(s && s.answers && s.answers.length > 0);
+
+  const resumeHeroCardHtml = hasAnyProgress
+    ? `<section class="resume-hero-card">
+        <div class="resume-hero-main">
+          <div class="eyebrow" style="color:var(--green)">⚡ RESUME WHERE YOU LEFT OFF</div>
+          <h2 style="margin:6px 0 8px">Your Progress is Saved</h2>
+          <div class="resume-badges">
+            <span class="status-pill good">⌗ Ladder: #${nextLadderStep} of 50 ${ladderDone ? `(${ladderDone} finished)` : ""}</span>
+            <span class="status-pill ${s && s.date === day() && s.phase !== "done" ? "weak" : "learning"}">
+              ◈ Daily Round: ${done ? "Completed today ✓" : s && s.date === day() ? `In progress (${s.answers.length}/${s.questions.length} answered)` : "Ready to start"}
+            </span>
+            <span class="status-pill learning">✓ ${state.masteredMcqs.length} MCQs Mastered</span>
+            ${weakEntries.length ? `<span class="status-pill weak">🎯 ${weakEntries.length} Weak Topics</span>` : ""}
+          </div>
+          <p class="muted" style="margin:10px 0 0">
+            ${
+              s && s.date === day() && s.phase !== "done"
+                ? `You have an active session from today (${s.answers.length}/${s.questions.length} questions answered). Click below to jump straight back in!`
+                : nextLadderProb
+                  ? `Next up in the 50-Code Ladder: <strong>#${nextLadderStep}. ${escapeHtml(nextLadderProb.title)}</strong> (${diffLabels[nextLadderProb.level]}).`
+                  : "All daily questions and ladder challenges are up to date."
+            }
+          </p>
+        </div>
+        <div class="resume-hero-action">
+          ${
+            s && s.date === day() && s.phase !== "done"
+              ? `<a class="primary" href="#practice" style="padding:12px 20px;font-size:14px">Resume Today's Session →</a>`
+              : `<a class="primary" href="#ladder/${nextLadderStep}" style="padding:12px 20px;font-size:14px">Continue Ladder #${nextLadderStep} →</a>`
+          }
+          <button class="secondary" id="dash-open-sync" style="padding:9px 16px;font-size:12px">🔄 Sync / Backup</button>
+        </div>
+      </section>`
+    : `<section class="resume-hero-card" style="border-style:dashed">
+        <div class="resume-hero-main">
+          <div class="eyebrow">FIRST TIME ON THIS BROWSER / DOMAIN?</div>
+          <h3 style="margin:6px 0 6px">Welcome to Python Daily</h3>
+          <p class="muted" style="margin:0">If you already have progress from localhost, another tab, or your phone, you can restore it in 1 click!</p>
+        </div>
+        <div class="resume-hero-action">
+          <button class="primary" id="dash-open-sync" style="padding:10px 18px">🔄 Sync / Import Existing Progress</button>
+        </div>
+      </section>`;
 
   return `<div class="heading">
     <div>
@@ -714,6 +854,7 @@ function dashboard() {
       <small><a href="#progress" style="color:var(--green);font-weight:600">${weakEntries.length ? "Explore & practice weak topics →" : "All tested topics on track →"}</a></small>
     </div>
   </div>
+  ${resumeHeroCardHtml}
   ${renderRatioWidget(l)}
   <div class="grid">
     <section class="hero">
@@ -1666,6 +1807,14 @@ function path() {
 
 function render() {
   const page = location.hash.slice(1) || "today";
+  if (
+    location.hash &&
+    !location.hash.startsWith("#sync=") &&
+    !location.hash.startsWith("#import=")
+  ) {
+    state.lastRoute = location.hash;
+    save();
+  }
   document
     .querySelectorAll("[data-nav]")
     .forEach((a) =>
@@ -2025,6 +2174,113 @@ function bind() {
   });
 
   document.querySelector("#run")?.addEventListener("click", run);
+
+  // Sync & Backup Modal Bindings
+  const syncModal = document.querySelector("#sync-modal-overlay");
+  const openSync = () => {
+    if (syncModal) syncModal.style.display = "flex";
+  };
+  const closeSync = () => {
+    if (syncModal) syncModal.style.display = "none";
+  };
+
+  document.querySelector("#open-sync-btn")?.addEventListener("click", openSync);
+  document.querySelector("#dash-open-sync")?.addEventListener("click", openSync);
+  document.querySelector("#sync-modal-close")?.addEventListener("click", closeSync);
+  syncModal?.addEventListener("click", (e) => {
+    if (e.target === syncModal) closeSync();
+  });
+
+  // Copy 1-Click Sync Link
+  document.querySelector("#btn-copy-sync-link")?.addEventListener("click", async () => {
+    const payload = stateToBase64(state);
+    const link = `${window.location.origin}${window.location.pathname}#sync=${payload}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      const pill = document.querySelector("#sync-link-copied");
+      if (pill) {
+        pill.style.display = "inline-flex";
+        setTimeout(() => (pill.style.display = "none"), 4000);
+      }
+      toast("✓ 1-Click Sync Link copied! Open it anywhere to restore your progress.");
+    } catch (e) {
+      prompt("Copy your 1-Click Sync Link below:", link);
+    }
+  });
+
+  // Copy Raw JSON
+  document.querySelector("#btn-copy-raw-json")?.addEventListener("click", async () => {
+    const jsonStr = JSON.stringify(state, null, 2);
+    try {
+      await navigator.clipboard.writeText(jsonStr);
+      toast("✓ Progress JSON copied to clipboard!");
+    } catch (e) {
+      prompt("Copy your progress JSON below:", jsonStr);
+    }
+  });
+
+  // Download JSON
+  document.querySelector("#btn-download-json")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `python-daily-progress-${day()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("✓ Progress JSON file downloaded!");
+  });
+
+  // Perform Import from textarea
+  document.querySelector("#btn-perform-import")?.addEventListener("click", () => {
+    const txt = document.querySelector("#sync-import-textarea")?.value?.trim();
+    if (!txt) {
+      toast("Please paste your progress JSON or sync code first.");
+      return;
+    }
+    let data = null;
+    try {
+      if (txt.startsWith("{")) {
+        data = JSON.parse(txt);
+      } else {
+        data = base64ToState(txt);
+      }
+    } catch (e) {
+      toast("Invalid format. Please verify the JSON or sync code.");
+      return;
+    }
+    if (data && typeof data === "object") {
+      state = migrateState(data);
+      save();
+      closeSync();
+      toast("🎉 Progress restored successfully!");
+      render();
+    }
+  });
+
+  // Upload JSON file
+  const fileInput = document.querySelector("#sync-file-input");
+  document.querySelector("#btn-trigger-file-upload")?.addEventListener("click", () => fileInput?.click());
+  fileInput?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const data = JSON.parse(event.target.result);
+        state = migrateState(data);
+        save();
+        closeSync();
+        toast("🎉 Progress restored from file successfully!");
+        render();
+      } catch (err) {
+        toast("Failed to read JSON file. Please verify file content.");
+      }
+    };
+    reader.readAsText(file);
+  });
 }
 
 const WORKER_SOURCE = `
@@ -2208,8 +2464,38 @@ document.querySelector("#date").textContent = new Intl.DateTimeFormat("en-IN", {
 }).format(new Date());
 
 window.onhashchange = () => {
+  if (checkUrlSyncImport()) return;
   selected = null;
   render();
 };
 
-render();
+function init() {
+  const synced = checkUrlSyncImport();
+  if (!synced) {
+    const rawHash = location.hash.replace(/^#/, "");
+    if (!rawHash || rawHash === "today") {
+      // If today's practice session is active, resume directly into it
+      if (
+        state.session &&
+        state.session.date === day() &&
+        state.session.phase !== "done"
+      ) {
+        location.hash = "practice";
+        return;
+      }
+      // If user had a previously visited specific route (e.g. ladder, concepts, topic, progress)
+      if (
+        state.lastRoute &&
+        state.lastRoute !== "#today" &&
+        state.lastRoute !== "#" &&
+        state.lastRoute !== ""
+      ) {
+        location.hash = state.lastRoute.replace(/^#/, "");
+        return;
+      }
+    }
+  }
+  render();
+}
+
+init();
