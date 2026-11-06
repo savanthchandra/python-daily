@@ -71,6 +71,18 @@ function migrateState(loaded) {
   s.session = s.session && typeof s.session === "object" ? s.session : null;
   s.masteredMcqs = Array.isArray(s.masteredMcqs) ? [...new Set(s.masteredMcqs)] : [];
   s.masteredCodes = Array.isArray(s.masteredCodes) ? [...new Set(s.masteredCodes)] : [];
+  s.hintUsedQuestions = Array.isArray(s.hintUsedQuestions) ? [...new Set(s.hintUsedQuestions)] : [];
+  s.hintUsedCodes = Array.isArray(s.hintUsedCodes) ? [...new Set(s.hintUsedCodes)] : [];
+
+  // Questions with hints used must repeat in future sessions -> remove from mastered arrays
+  if (s.hintUsedQuestions.length > 0) {
+    const hintSet = new Set(s.hintUsedQuestions);
+    s.masteredMcqs = s.masteredMcqs.filter((id) => !hintSet.has(id));
+  }
+  if (s.hintUsedCodes.length > 0) {
+    const hintSet = new Set(s.hintUsedCodes);
+    s.masteredCodes = s.masteredCodes.filter((id) => !hintSet.has(id));
+  }
   s.difficultyTier =
     typeof s.difficultyTier === "number"
       ? Math.max(0, Math.min(3, s.difficultyTier))
@@ -322,6 +334,8 @@ function recordTopicAttempt(rawTopic, isCorrect, chapter) {
 // Record a correctly answered MCQ so it is NEVER repeated, and advance the 50-question ratio cycle
 function recordMasteredMcq(q) {
   if (!q || !q.id) return;
+  // If hint was used on this question, do NOT master it — let it repeat!
+  if ((state.hintUsedQuestions || []).includes(q.id)) return;
   if (!state.masteredMcqs.includes(q.id)) {
     state.masteredMcqs.push(q.id);
     const diff = q.level ?? 0;
@@ -400,10 +414,16 @@ function dailyQuestions(tierIdx) {
     wantEasy++;
   }
 
+  const repeatQuestions = new Set(state.hintUsedQuestions || []);
   const pickByLevel = (lvl, needed, excludeIds) => {
     const candidates = shuffle(
       allPool.filter((q) => q.level === lvl && !excludeIds.has(q.id)),
-    ).sort((a, b) => Number(weakTopics.has(b.topic)) - Number(weakTopics.has(a.topic)));
+    ).sort((a, b) => {
+      // Prioritize questions where hint was previously used (repeat challenges), then weak topics
+      const scoreA = (repeatQuestions.has(a.id) ? 3 : 0) + (weakTopics.has(a.topic) ? 1 : 0);
+      const scoreB = (repeatQuestions.has(b.id) ? 3 : 0) + (weakTopics.has(b.topic) ? 1 : 0);
+      return scoreB - scoreA;
+    });
     const chosen = candidates.slice(0, needed);
     chosen.forEach((q) => excludeIds.add(q.id));
     while (chosen.length < needed) {
@@ -672,7 +692,13 @@ function dailyChallenges(l) {
           : (challenge.level ?? Math.floor(id / 3)) <= maxLvl,
       );
   }
-  return shuffle(pool)
+  const hintUsedCodes = new Set(state.hintUsedCodes || []);
+  pool.sort((a, b) => {
+    const aCid = a.challenge.id || a.id;
+    const bCid = b.challenge.id || b.id;
+    return Number(hintUsedCodes.has(bCid)) - Number(hintUsedCodes.has(aCid));
+  });
+  return pool
     .slice(0, tier.codesPerDay)
     .map((item) => item.id);
 }
@@ -690,6 +716,7 @@ function start() {
     questions: dailyQuestions(l),
     answers: [],
     hintShown: false,
+    hintsUsedMap: {},
     drafts: {},
     passed: [],
     skipped: [],
@@ -963,20 +990,24 @@ function quiz() {
     q = s.questions[index],
     a = s.feedback ? s.answers.at(-1) : null,
     qDiff = q.level ?? 0;
+  const isRepeatQ = (state.hintUsedQuestions || []).includes(q.id);
 
   return `<div class="quiz">
     <a href="#today" class="muted">← Back to workspace</a>
     <div class="quiz-top">
       <span>DAILY PRACTICE · ${escapeHtml(q.topic)}</span>
-      <span><span class="diff-badge diff-${qDiff}" style="margin-right:8px">${diffLabels[qDiff]}</span>Question ${index + 1} of ${s.questions.length}</span>
+      <span>
+        ${isRepeatQ ? `<span class="repeat-hint-disabled" style="margin-right:8px">↺ Repeat Question · Hint Disabled</span>` : ""}
+        <span class="diff-badge diff-${qDiff}" style="margin-right:8px">${diffLabels[qDiff]}</span>Question ${index + 1} of ${s.questions.length}
+      </span>
     </div>
     <div class="bar"><div style="width:${(index / s.questions.length) * 100}%"></div></div>
     <div class="panel">
-      <div class="eyebrow">${levels[s.level]} · PREDICT THE OUTPUT · NEVER REPEATED ONCE CORRECT</div>
+      <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${levels[s.level]} · PREDICT THE OUTPUT · NEVER REPEATED ONCE CORRECT`}</div>
       <h2 style="margin-top:18px">What will this code print?</h2>
       <pre>${escapeHtml(q.code)}</pre>
       ${
-        s.hintShown && q.hint
+        !isRepeatQ && s.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
           : ""
       }
@@ -986,14 +1017,38 @@ function quiz() {
             `<button class="option ${a ? (o === q.answer ? "correct" : o === a.choice ? "wrong" : "") : selected === o ? "selected" : ""}" data-option="${i}" ${a ? "disabled" : ""}><b>${"ABCD"[i]}</b><span>${escapeHtml(o)}</span></button>`,
         )
         .join("")}</div>
-      ${a ? `<div class="feedback"><strong>${a.correct ? "✓ Correct — marked as mastered (won’t repeat)." : "↻ Missed — added to your weak-topic review."}</strong><br>${escapeHtml(q.why)}</div>` : ""}
+      ${
+        a
+          ? `<div class="feedback">
+              <div style="font-weight:700;margin-bottom:6px">
+                ${
+                  a.correct
+                    ? a.usedHint
+                      ? "✓ Correct (Hint used) — This question will repeat in a future round without hints."
+                      : a.wasRepeat
+                        ? "✓ Correct (Independent recall!) — Mastered and permanently retired."
+                        : "✓ Correct — marked as mastered (won’t repeat)."
+                    : a.wasRepeat
+                      ? "↻ Missed on repeat — review the reason below and try again in future practice."
+                      : "↻ Missed — added to your weak-topic review."
+                }
+              </div>
+              <div class="feedback-reason">
+                <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
+                <div>${escapeHtml(q.why || "Code executes sequentially following Python operator precedence and scoping rules.")}</div>
+              </div>
+            </div>`
+          : ""
+      }
       <div class="actions">
         <div class="action-group">
           <span class="muted">${s.answers.filter((x) => x.correct).length} correct so far</span>
           ${
-            !a && q.hint && !s.hintShown
+            !a && q.hint && !s.hintShown && !isRepeatQ
               ? `<button class="hint-btn" id="quiz-hint">💡 Hint</button>`
-              : ""
+              : isRepeatQ && !a
+                ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
+                : ""
           }
         </div>
         <button class="primary" id="${a ? "next" : "check"}" ${!a && selected === null ? "disabled" : ""}>${a ? "Continue →" : "Check answer"}</button>
@@ -1048,23 +1103,31 @@ function coding() {
 
   const id = s.challengeIds.find((i) => !s.doneChallenges.includes(i));
   const c = challenges[id];
+  const cid = c.id || id;
   const hints = c.hints || [];
   const hintCount = s.codeHints[id] || 0;
   const isPassed = s.passed.includes(id);
   const isSkipped = s.skipped.includes(id);
   const canContinue = isPassed || isSkipped;
+  const isRepeatCode = (state.hintUsedCodes || []).includes(cid);
 
   return `<div class="quiz">
     <a href="#today" class="muted">← Save and return to workspace</a>
-    <div class="quiz-top"><span>DAILY CODE CHALLENGE · ${escapeHtml(c.topic)}</span><span>Challenge ${s.doneChallenges.length + 1} of ${s.challengeIds.length}</span></div>
+    <div class="quiz-top">
+      <span>DAILY CODE CHALLENGE · ${escapeHtml(c.topic)}</span>
+      <span>
+        ${isRepeatCode ? `<span class="repeat-hint-disabled" style="margin-right:8px">↺ Repeat Code · Hints Disabled</span>` : ""}
+        Challenge ${s.doneChallenges.length + 1} of ${s.challengeIds.length}
+      </span>
+    </div>
     <div class="panel">
-      <div class="eyebrow">UNLOCKED · ${s.answers.filter((x) => x.correct).length}/${s.questions.length} MCQS CORRECT</div>
+      <div class="eyebrow">${isRepeatCode ? "↺ REPEAT CODE CHALLENGE · INDEPENDENT ATTEMPT (HINTS DISABLED)" : `UNLOCKED · ${s.answers.filter((x) => x.correct).length}/${s.questions.length} MCQS CORRECT`}</div>
       <h2 style="margin-top:16px">${c.title}</h2>
       <p class="sub">${c.desc}</p>
       <pre>Input arguments: ${escapeHtml(JSON.stringify(c.tests[0][0]))}\nExpected return: ${escapeHtml(JSON.stringify(c.tests[0][1]))}</pre>
 
       ${
-        hintCount > 0 && hints.length
+        !isRepeatCode && hintCount > 0 && hints.length
           ? `<div class="hint-box">
               ${hints
                 .slice(0, hintCount)
@@ -1094,13 +1157,23 @@ function coding() {
       <label class="muted" for="code">YOUR SOLUTION · PYTHON 3</label>
       <textarea class="editor" id="code" spellcheck="false" aria-label="Python code editor">${escapeHtml(s.drafts[id] ?? c.starter ?? `def ${c.name}(${c.params}):\n    # Write your solution here\n    pass\n`)}</textarea>
       <div id="output" class="test" role="status">${escapeHtml(busy ? "Running Python…" : lastTestOutput[id] || "Test cases cover normal inputs and edge cases.")}</div>
+      ${
+        lastTestOutput[id] && c.solutionWhy
+          ? `<div class="feedback-reason" style="margin-top:14px;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid var(--border)">
+              <span class="feedback-reason-title">💡 Approach &amp; Explanation</span>
+              <div style="line-height:1.55;font-size:13px">${escapeHtml(c.solutionWhy)}</div>
+            </div>`
+          : ""
+      }
 
       <div class="actions">
         <div class="action-group">
           ${
-            hints.length && hintCount < hints.length
+            !isRepeatCode && hints.length && hintCount < hints.length
               ? `<button class="hint-btn" id="code-hint">💡 ${hintCount === 0 ? `Hint (1/${hints.length})` : `Next hint (${hintCount + 1}/${hints.length})`}</button>`
-              : ""
+              : isRepeatCode
+                ? `<span class="repeat-hint-disabled">↺ Repeat code challenge (Hints disabled)</span>`
+                : ""
           }
           ${
             !isPassed && !isSkipped && c.solution
@@ -1333,7 +1406,9 @@ function startTopicDrill(topicMeta) {
   if (unmastered.length < 5) {
     unmastered = [...unmastered, ...allPool.filter((q) => mastered.has(q.id))];
   }
-  const questions = shuffle(unmastered)
+  const hintUsedSet = new Set(state.hintUsedQuestions || []);
+  unmastered.sort((a, b) => Number(hintUsedSet.has(b.id)) - Number(hintUsedSet.has(a.id)));
+  const questions = shuffle(unmastered.slice(0, 8))
     .slice(0, 5)
     .map((q) => ({ ...q, options: shuffle([...q.options]) }));
 
@@ -1345,6 +1420,7 @@ function startTopicDrill(topicMeta) {
     answers: [],
     feedback: false,
     hintShown: false,
+    hintsUsedMap: {},
     done: false,
   };
   selected = null;
@@ -1378,16 +1454,21 @@ function topicPage(topicId) {
     const idx = drill.answers.length - (drill.feedback ? 1 : 0);
     const q = drill.questions[idx];
     const a = drill.feedback ? drill.answers.at(-1) : null;
+    const isRepeatQ = (state.hintUsedQuestions || []).includes(q.id);
+
     drillHtml = `<section class="panel" style="border:2px solid var(--green)">
       <div class="quiz-top" style="margin-top:0">
         <span>🎯 TOPIC MASTERY DRILL · ${escapeHtml(meta.name.toUpperCase())}</span>
-        <span>Question ${idx + 1} of ${drill.questions.length}</span>
+        <span>
+          ${isRepeatQ ? `<span class="repeat-hint-disabled" style="margin-right:8px">↺ Repeat · Hint Disabled</span>` : ""}
+          Question ${idx + 1} of ${drill.questions.length}
+        </span>
       </div>
       <div class="bar"><div style="width:${(idx / drill.questions.length) * 100}%"></div></div>
       <h3>What will this code print?</h3>
       <pre>${escapeHtml(q.code)}</pre>
       ${
-        drill.hintShown && q.hint
+        !isRepeatQ && drill.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
           : ""
       }
@@ -1399,11 +1480,39 @@ function topicPage(topicId) {
           )
           .join("")}
       </div>
-      ${a ? `<div class="feedback"><strong>${a.correct ? "✓ Correct! Recovery progress updated." : "↻ Let’s review why:"}</strong><br>${escapeHtml(q.why)}</div>` : ""}
+      ${
+        a
+          ? `<div class="feedback">
+              <div style="font-weight:700;margin-bottom:6px">
+                ${
+                  a.correct
+                    ? a.usedHint
+                      ? "✓ Correct (Hint used) — Will repeat in future drills without hints."
+                      : a.wasRepeat
+                        ? "✓ Correct independently! Topic recovery updated."
+                        : "✓ Correct! Topic recovery updated."
+                    : a.wasRepeat
+                      ? "↻ Missed on repeat — review the reason below:"
+                      : "↻ Missed — review the reason below:"
+                }
+              </div>
+              <div class="feedback-reason">
+                <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
+                <div>${escapeHtml(q.why || "Code executes sequentially following Python operator precedence and scoping rules.")}</div>
+              </div>
+            </div>`
+          : ""
+      }
       <div class="actions">
         <div class="action-group">
           <span class="muted">Recovery toward Good/Mastered: ${Math.min(3, st.recoveryCorrect || 0)} / 3 correct</span>
-          ${!a && q.hint && !drill.hintShown ? `<button class="hint-btn" id="drill-hint">💡 Hint</button>` : ""}
+          ${
+            !a && q.hint && !drill.hintShown && !isRepeatQ
+              ? `<button class="hint-btn" id="drill-hint">💡 Hint</button>`
+              : isRepeatQ && !a
+                ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
+                : ""
+          }
         </div>
         <button class="primary" id="${a ? "drill-next" : "drill-check"}" ${!a && selected === null ? "disabled" : ""}>${a ? "Continue →" : "Check answer"}</button>
       </div>
@@ -1849,6 +1958,17 @@ function bind() {
   );
   document.querySelector("#quiz-hint")?.addEventListener("click", () => {
     state.session.hintShown = true;
+    state.session.hintsUsedMap ??= {};
+    const s = state.session;
+    const q = s.questions[s.answers.length];
+    if (q) {
+      state.session.hintsUsedMap[q.id] = true;
+      state.hintUsedQuestions ??= [];
+      if (!state.hintUsedQuestions.includes(q.id)) {
+        state.hintUsedQuestions.push(q.id);
+      }
+      state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
+    }
     save();
     render();
   });
@@ -1856,13 +1976,38 @@ function bind() {
     const s = state.session,
       q = s.questions[s.answers.length],
       isCorrect = selected === q.answer;
+    const usedHintThisTurn = Boolean(s.hintShown || s.hintsUsedMap?.[q.id]);
+    const wasRepeatQuestion = (state.hintUsedQuestions || []).includes(q.id);
+
     s.answers.push({
       choice: selected,
       correct: isCorrect,
       topic: q.topic,
+      usedHint: usedHintThisTurn,
+      wasRepeat: wasRepeatQuestion,
     });
     if (isCorrect) {
-      recordMasteredMcq(q);
+      if (usedHintThisTurn) {
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(q.id)) {
+          state.hintUsedQuestions.push(q.id);
+        }
+        state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
+        toast("💡 Hint used: question scheduled to repeat in future practice without hints.");
+      } else {
+        recordMasteredMcq(q);
+        if (wasRepeatQuestion) {
+          state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
+          toast("🌟 Repeat solved independently! Question is now mastered.");
+        }
+      }
+    } else {
+      if (usedHintThisTurn) {
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(q.id)) {
+          state.hintUsedQuestions.push(q.id);
+        }
+      }
     }
     recordTopicAttempt(q.topic, isCorrect, q.chapter);
     s.feedback = true;
@@ -1906,6 +2051,17 @@ function bind() {
   document.querySelector("#drill-hint")?.addEventListener("click", () => {
     if (state.topicDrill) {
       state.topicDrill.hintShown = true;
+      state.topicDrill.hintsUsedMap ??= {};
+      const d = state.topicDrill;
+      const q = d.questions[d.answers.length];
+      if (q) {
+        d.hintsUsedMap[q.id] = true;
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(q.id)) {
+          state.hintUsedQuestions.push(q.id);
+        }
+        state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
+      }
       save();
       render();
     }
@@ -1915,9 +2071,37 @@ function bind() {
     if (!d) return;
     const q = d.questions[d.answers.length];
     const isCorrect = selected === q.answer;
-    d.answers.push({ choice: selected, correct: isCorrect });
+    const usedHintThisTurn = Boolean(d.hintShown || d.hintsUsedMap?.[q.id]);
+    const wasRepeatQuestion = (state.hintUsedQuestions || []).includes(q.id);
+
+    d.answers.push({
+      choice: selected,
+      correct: isCorrect,
+      usedHint: usedHintThisTurn,
+      wasRepeat: wasRepeatQuestion,
+    });
     if (isCorrect) {
-      recordMasteredMcq(q);
+      if (usedHintThisTurn) {
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(q.id)) {
+          state.hintUsedQuestions.push(q.id);
+        }
+        state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
+        toast("💡 Hint used: question scheduled to repeat in future practice without hints.");
+      } else {
+        recordMasteredMcq(q);
+        if (wasRepeatQuestion) {
+          state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
+          toast("🌟 Repeat solved independently! Recovery updated.");
+        }
+      }
+    } else {
+      if (usedHintThisTurn) {
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(q.id)) {
+          state.hintUsedQuestions.push(q.id);
+        }
+      }
     }
     recordTopicAttempt(d.topicName, isCorrect, d.chapter);
     d.feedback = true;
@@ -2071,6 +2255,13 @@ function bind() {
     s.codeHints ??= {};
     const id = s.challengeIds.find((i) => !s.doneChallenges.includes(i));
     s.codeHints[id] = (s.codeHints[id] || 0) + 1;
+    const c = challenges[id];
+    const cid = c.id || id;
+    state.hintUsedCodes ??= [];
+    if (!state.hintUsedCodes.includes(cid)) {
+      state.hintUsedCodes.push(cid);
+    }
+    state.masteredCodes = (state.masteredCodes || []).filter((x) => x !== cid);
     save();
     render();
   });
@@ -2377,9 +2568,23 @@ async function run() {
   if (passed && !session.passed.includes(id) && !session.skipped.includes(id)) {
     session.passed.push(id);
     const cid = challenge.id || id;
-    state.masteredCodes ??= [];
-    if (!state.masteredCodes.includes(cid)) {
-      state.masteredCodes.push(cid);
+    const hadHint = (session.codeHints[id] || 0) > 0;
+    if (hadHint) {
+      // Hint used: do NOT master, must repeat in future daily challenges without hints
+      state.hintUsedCodes ??= [];
+      if (!state.hintUsedCodes.includes(cid)) {
+        state.hintUsedCodes.push(cid);
+      }
+      state.masteredCodes = (state.masteredCodes || []).filter((x) => x !== cid);
+      toast("💡 Hint used on code challenge: will repeat in future rounds without hints.");
+    } else {
+      // Solved independently without hints!
+      state.masteredCodes ??= [];
+      if (!state.masteredCodes.includes(cid)) {
+        state.masteredCodes.push(cid);
+      }
+      state.hintUsedCodes = (state.hintUsedCodes || []).filter((x) => x !== cid);
+      toast("🌟 Code challenge solved independently! Mastered & completed.");
     }
     recordTopicAttempt(challenge.topic, true, challenge.chapter);
     save();

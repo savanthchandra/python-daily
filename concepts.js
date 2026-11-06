@@ -185,31 +185,44 @@ function lessonPage(lesson) {
         .filter((q) => state.handbook.checks[q.id] !== undefined)
         .map((q) => {
           const choice = state.handbook.checks[q.id];
-          return `<div class="feedback"><strong>${choice === q.answer ? "✓ Correct" : "↻ Review this"} · ${q.topic}</strong><pre>${escapeHtml(q.code)}</pre><p>Your answer: <code>${escapeHtml(choice)}</code> · Correct answer: <code>${escapeHtml(q.answer)}</code></p><p>${escapeHtml(q.why)}</p></div>`;
+          return `<div class="feedback">
+            <strong>${choice === q.answer ? "✓ Correct" : "↻ Review this"} · ${q.topic}</strong>
+            <pre>${escapeHtml(q.code)}</pre>
+            <p style="margin:6px 0">Your answer: <code>${escapeHtml(choice)}</code> · Correct answer: <code>${escapeHtml(q.answer)}</code></p>
+            <div class="feedback-reason">
+              <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
+              <p style="margin:0">${escapeHtml(q.why)}</p>
+            </div>
+          </div>`;
         })
         .join("")}
       ${
         current
-          ? `<p><strong>What will this code print?</strong></p>
-             <pre>${escapeHtml(current.code)}</pre>
-             ${
-               conceptHintsShown[current.id] && current.hint
-                 ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(current.hint)}</div>`
-                 : ""
-             }
-             <div class="options">${current.options
-               .map(
-                 (value, i) =>
-                   `<button class="option" data-concept-check="${current.id}" data-choice="${i}"><b>${"ABCD"[i]}</b><span>${escapeHtml(value)}</span></button>`,
-               )
-               .join("")}</div>
-             <div class="actions">
-               ${
-                 current.hint && !conceptHintsShown[current.id]
-                   ? `<button class="hint-btn" data-concept-hint="${current.id}">💡 Show hint</button>`
-                   : `<span></span>`
-               }
-             </div>`
+          ? (() => {
+              const isRepeatQ = (state.hintUsedQuestions || []).includes(current.id);
+              return `<p><strong>What will this code print?</strong></p>
+              <pre>${escapeHtml(current.code)}</pre>
+              ${
+                !isRepeatQ && conceptHintsShown[current.id] && current.hint
+                  ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(current.hint)}</div>`
+                  : ""
+              }
+              <div class="options">${current.options
+                .map(
+                  (value, i) =>
+                    `<button class="option" data-concept-check="${current.id}" data-choice="${i}"><b>${"ABCD"[i]}</b><span>${escapeHtml(value)}</span></button>`,
+                )
+                .join("")}</div>
+              <div class="actions">
+                ${
+                  !isRepeatQ && current.hint && !conceptHintsShown[current.id]
+                    ? `<button class="hint-btn" data-concept-hint="${current.id}">💡 Show hint</button>`
+                    : isRepeatQ
+                      ? `<span class="repeat-hint-disabled">↺ Repeat check (Hint disabled)</span>`
+                      : `<span></span>`
+                }
+              </div>`;
+            })()
           : '<p class="sub" style="margin-bottom:10px">Both concept checks are complete! Put the concept into practice below.</p>'
       }
       ${completed ? `<button class="secondary" id="retry-checks" data-chapter="${lesson.chapter}" style="margin-top:12px">Try these checks again</button>` : ""}
@@ -345,11 +358,34 @@ function bindConcepts() {
         const chosen = question.options[Number(button.dataset.choice)];
         const isCorrect = chosen === question.answer;
         state.handbook.checks[question.id] = chosen;
+        const hadHint = Boolean(conceptHintsShown[question.id]);
+        const wasRepeat = (state.hintUsedQuestions || []).includes(question.id);
+
         if (typeof recordTopicAttempt === "function") {
           recordTopicAttempt(question.topic, isCorrect, question.chapter);
         }
-        if (isCorrect && typeof recordMasteredMcq === "function") {
-          recordMasteredMcq(question);
+        if (isCorrect) {
+          if (hadHint) {
+            state.hintUsedQuestions ??= [];
+            if (!state.hintUsedQuestions.includes(question.id)) {
+              state.hintUsedQuestions.push(question.id);
+            }
+            state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== question.id);
+          } else {
+            if (typeof recordMasteredMcq === "function") {
+              recordMasteredMcq(question);
+            }
+            if (wasRepeat) {
+              state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== question.id);
+            }
+          }
+        } else {
+          if (hadHint) {
+            state.hintUsedQuestions ??= [];
+            if (!state.hintUsedQuestions.includes(question.id)) {
+              state.hintUsedQuestions.push(question.id);
+            }
+          }
         }
         save();
         render();
@@ -358,7 +394,14 @@ function bindConcepts() {
   document.querySelectorAll("[data-concept-hint]").forEach(
     (button) =>
       (button.onclick = () => {
-        conceptHintsShown[button.dataset.conceptHint] = true;
+        const qid = button.dataset.conceptHint;
+        conceptHintsShown[qid] = true;
+        state.hintUsedQuestions ??= [];
+        if (!state.hintUsedQuestions.includes(qid)) {
+          state.hintUsedQuestions.push(qid);
+        }
+        state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== qid);
+        save();
         render();
       }),
   );
