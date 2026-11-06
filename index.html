@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f2" />
+    <title>Python Daily · Savanth's practice space</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <a class="brand" href="#today">
+        <span class="logo">py<span>↗</span></span>Python Daily
+      </a>
+      <div class="side-label">YOUR WORKSPACE</div>
+      <nav>
+        <a href="#today" data-nav="today">◈ <span>Today’s practice</span></a>
+        <a href="#ladder" data-nav="ladder">⌗ <span>50-Code Ladder</span></a>
+        <a href="#concepts" data-nav="concepts">▤ <span>Concepts &amp; Handbook</span></a>
+        <a href="#progress" data-nav="progress">▥ <span>Profile &amp; Analytics</span></a>
+        <a href="#path" data-nav="path">⌁ <span>Learning path</span></a>
+      </nav>
+      <div class="side-bottom">
+        <div class="small-card">
+          <span class="green-dot"></span> A little better, every day.
+          <p>Build the habit. Build the skill.</p>
+        </div>
+        <a class="profile" href="#progress" title="View your Profile, Bars &amp; Weak Topics">
+          <span class="avatar">SC</span>
+          <div>Savanth Chandra<small>Profile &amp; performance ↗</small></div>
+        </a>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <span id="breadcrumb">Workspace / Today’s practice</span>
+        <span id="date"></span>
+      </header>
+      <div id="app"></div>
+      <footer>
+        <span>Made for steady progress.</span>
+        <span>
+          Saved on this browser ·
+          <button id="export">Export progress ↓</button>
+        </span>
+      </footer>
+    </main>
+    <div id="toast" role="status"></div>
+    <script src="handbook.js"></script>
+    <script src="questions.js"></script>
+    <script src="concepts.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
