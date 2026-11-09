@@ -20,7 +20,59 @@ self.onmessage = async (event) => {
     pyodide.globals.set("__payload_json", payload);
 
     const rawResult = await pyodide.runPythonAsync(`
-import json, os, traceback
+import ast, io, json, os, sys, traceback
+
+STRICT_STR_FUNCS = ("clean_spaces", "caesar_encrypt", "mask_card", "rle_encode", "decode_string", "reverse_text")
+
+def __norm_str(s, func_name=""):
+    s = s.strip()
+    if func_name in STRICT_STR_FUNCS:
+        return s
+    s = s.lower().rstrip(".!?").strip()
+    for p in (",", ":", ";", "-"):
+        s = p.join(seg.strip() for seg in s.split(p))
+    return " ".join(s.split())
+
+def __is_equiv(a, b, func_name=""):
+    if a == b and (type(a) is type(b) or (isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool))):
+        return True
+    if isinstance(a, bool) or isinstance(b, bool):
+        if isinstance(a, str) and isinstance(b, bool):
+            return a.strip().lower() == str(b).lower()
+        return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) <= 1e-4
+    if isinstance(a, str) and isinstance(b, (int, float)):
+        try:
+            return abs(float(a.strip()) - float(b)) <= 1e-4
+        except Exception:
+            return False
+    if isinstance(a, str) and isinstance(b, str):
+        return __norm_str(a, func_name) == __norm_str(b, func_name)
+    if isinstance(b, list) and not isinstance(a, (str, bytes, dict)) and hasattr(a, "__iter__"):
+        a_list = list(a)
+        if len(a_list) != len(b):
+            return False
+        if all(__is_equiv(x, y, func_name) for x, y in zip(a_list, b)):
+            return True
+        if func_name == "anagram_groups":
+            try:
+                na = sorted(sorted(str(x) for x in g) for g in a_list)
+                nb = sorted(sorted(str(x) for x in g) for g in b)
+                return na == nb
+            except Exception:
+                return False
+        return False
+    if isinstance(a, dict) and isinstance(b, dict):
+        if len(a) != len(b):
+            return False
+        b_map = {str(k).strip(): v for k, v in b.items()}
+        for k, v in a.items():
+            sk = str(k).strip()
+            if sk not in b_map or not __is_equiv(v, b_map[sk], func_name):
+                return False
+        return True
+    return False
 
 def __run_suite():
     data = json.loads(__payload_json)
@@ -61,8 +113,24 @@ def __run_suite():
         try:
             # Copy list/dict args so in-place mutation doesn't corrupt display
             call_args = json.loads(json.dumps(args))
-            actual = fn(*call_args)
-            passed = (actual == expected) and (type(actual) is type(expected) or (isinstance(actual, (int, float)) and isinstance(expected, (int, float)) and not isinstance(actual, bool) and not isinstance(expected, bool)))
+            call_buf = io.StringIO()
+            old_out = sys.stdout
+            sys.stdout = call_buf
+            try:
+                actual = fn(*call_args)
+            finally:
+                sys.stdout = old_out
+            if actual is None and expected is not None:
+                printed = call_buf.getvalue().rstrip(chr(10))
+                if printed:
+                    if isinstance(expected, str):
+                        actual = printed
+                    else:
+                        try:
+                            actual = ast.literal_eval(printed.strip())
+                        except Exception:
+                            actual = printed
+            passed = __is_equiv(actual, expected, func_name or "")
             results.append({
                 "pass": bool(passed),
                 "expected": expected,

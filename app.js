@@ -94,6 +94,10 @@ function migrateState(loaded) {
   s.topicStats = s.topicStats && typeof s.topicStats === "object" ? s.topicStats : {};
   s.topicDrill = s.topicDrill && typeof s.topicDrill === "object" ? s.topicDrill : null;
   s.lastRoute = typeof s.lastRoute === "string" ? s.lastRoute : "";
+  // Profile (added in v2). Older saves have no profile, so they get an empty name and
+  // see the welcome screen once; all their progress is kept as-is.
+  s.profile = s.profile && typeof s.profile === "object" ? s.profile : {};
+  s.profile.name = typeof s.profile.name === "string" ? s.profile.name.trim().slice(0, 40) : "";
   s.updatedAt = typeof s.updatedAt === "number" ? s.updatedAt : Date.now();
 
   s.handbook = s.handbook && typeof s.handbook === "object" ? s.handbook : {};
@@ -114,6 +118,13 @@ function migrateState(loaded) {
   s.ladder.hints = s.ladder.hints && typeof s.ladder.hints === "object" ? s.ladder.hints : {};
   s.ladder.filter = typeof s.ladder.filter === "string" ? s.ladder.filter : "all";
 
+  if (s.session && Array.isArray(s.session.questions) && Array.isArray(s.session.answers)) {
+    const answered = s.session.answers.length;
+    s.session.questions = [
+      ...s.session.questions.slice(0, answered),
+      ...sortByDifficulty(s.session.questions.slice(answered)),
+    ];
+  }
   if (s.session) {
     s.session.skipped = Array.isArray(s.session.skipped) ? s.session.skipped : [];
     s.session.passed = Array.isArray(s.session.passed) ? s.session.passed : [];
@@ -131,10 +142,34 @@ function migrateState(loaded) {
       s.session.drafts && typeof s.session.drafts === "object"
         ? s.session.drafts
         : {};
+    s.session.repeatQuestionIds = Array.isArray(s.session.repeatQuestionIds)
+      ? s.session.repeatQuestionIds
+      : [];
+    s.session.repeatChallengeIds = Array.isArray(s.session.repeatChallengeIds)
+      ? s.session.repeatChallengeIds
+      : [];
+    s.session.hintsUsedMap =
+      s.session.hintsUsedMap && typeof s.session.hintsUsedMap === "object"
+        ? s.session.hintsUsedMap
+        : {};
+
+    // Auto-repair for current unanswered question if it was mistakenly flagged as repeat by clicking hint
+    const currentIdx = Array.isArray(s.session.answers) ? s.session.answers.length : 0;
+    const currentQ = s.session.questions?.[currentIdx];
+    if (currentQ) {
+      s.session.repeatQuestionIds = s.session.repeatQuestionIds.filter((id) => id !== currentQ.id);
+      s.hintUsedQuestions = s.hintUsedQuestions.filter((id) => id !== currentQ.id);
+      if (s.session.hintsUsedMap[currentQ.id]) {
+        s.session.hintShown = true;
+      }
+    }
   }
+  // XP, daily activity and per-answer log (added in v3) are migrated in enhance.js.
+  if (typeof pdMigrate === "function") pdMigrate(s);
   return s;
 }
 
+const SEED_STATE = {"history": [{"date": "2026-11-07", "level": 0, "score": 6, "total": 10, "qualified": false, "codePassed": false, "codes": 0, "skippedCodes": 0, "weak": ["Lists & Tuples", "Exceptions & Comprehensions", "Conditions & Logic", "Variables & Operators"]}, {"date": "2026-11-10", "level": 0, "score": 6, "total": 10, "qualified": false, "codePassed": false, "codes": 0, "skippedCodes": 0, "weak": ["Lists & Tuples", "Variables & Operators", "Exceptions & Comprehensions", "Exceptions & Comprehensions"]}], "session": {"date": "2026-11-10", "level": 0, "questions": [{"id": "mcq27", "level": 0, "chapter": 4, "topic": "Lists & Tuples", "code": "lst = [\"a\", \"b\", \"c\"]\nprint(lst.pop(1))", "answer": "b", "options": ["c", "a", "b", "[\"a\", \"c\"]"], "why": ".pop(1) removes and returns the element at index 1 ('b').", "hint": "Index 0 is 'a', index 1 is 'b', index 2 is 'c'.", "source": "Python 3 Docs \u00b7 Ch 04 Core Reference"}, {"id": "mcq8", "level": 0, "chapter": 2, "topic": "Variables & Operators", "code": "print(2 ** 4)", "answer": "16", "options": ["6", "16", "8", "24"], "why": "** is the exponentiation operator: 2 raised to the power 4 is 16.", "hint": "2 ** 4 means 2 * 2 * 2 * 2.", "source": "Python 3 Docs \u00b7 Ch 02 Core Reference"}, {"id": "mcq143", "level": 0, "chapter": 6, "topic": "Conditions & Logic", "code": "name = \"\"\ndisplay = name or \"Guest\"\nprint(display)", "answer": "Guest", "options": ["True", "", "None", "Guest"], "why": "The 'or' operator returns the first truthy operand, or the last operand if all are falsy. Since '' is falsy, it returns 'Guest'.", "hint": "An empty string '' is falsy, so 'name or \"Guest\"' evaluates to the second operand.", "source": "Python 3 Docs \u00b7 Short-Circuit Default"}, {"id": "hq11", "chapter": 6, "topic": "Conditions & Logic", "code": "score = 85\nif score >= 80:\n    print(\"A\")\nelif score >= 70:\n    print(\"B\")", "answer": "A", "options": ["B", "None", "A", "A\nB"], "hint": "In an if / elif chain, once the first True branch runs, all remaining elif/else branches are skipped.", "why": "Only the first matching branch in the chain runs.", "level": 0, "source": "Python Handbook \u00b7 Ch 06"}, {"id": "hq7", "chapter": 4, "topic": "Lists & Tuples", "code": "items = [3, 1, 2]\nresult = items.sort()\nprint(result)", "answer": "None", "options": ["None", "True", "[3, 1, 2]", "[1, 2, 3]"], "hint": "items.sort() sorts the list in place rather than returning a new list. What do in-place list methods return?", "why": "sort modifies the list in place and returns None.", "level": 0, "source": "Python Handbook \u00b7 Ch 04"}, {"id": "mcq36", "level": 0, "chapter": 6, "topic": "Conditions & Logic", "code": "n = 12\nprint(\"Even\" if n % 2 == 0 else \"Odd\")", "answer": "Even", "options": ["Odd", "True", "0", "Even"], "why": "12 % 2 == 0 is True, so the conditional expression evaluates to 'Even'.", "hint": "12 is divisible by 2 (remainder 0).", "source": "Python 3 Docs \u00b7 Ch 06 Core Reference"}, {"id": "mcq11", "level": 0, "chapter": 2, "topic": "Variables & Operators", "code": "print(type(3.14).__name__)", "answer": "float", "options": ["double", "float", "int", "decimal"], "why": "Numbers with a decimal point have type float in Python.", "hint": "Python calls floating-point numbers 'float'.", "source": "Python 3 Docs \u00b7 Ch 02 Core Reference"}, {"id": "mcq58", "level": 0, "chapter": 12, "topic": "Exceptions & Comprehensions", "code": "for i, ch in enumerate([\"x\", \"y\"], start=1):\n    print(f\"{i}:{ch}\", end=\" \")", "answer": "1:x 2:y ", "options": ["1:x 1:y ", "1:x 2:y ", "x:1 y:2 ", "0:x 1:y "], "why": "enumerate(..., start=1) begins counting indices from 1 instead of 0.", "hint": "start=1 makes the first index 1 and the second index 2.", "source": "Python 3 Docs \u00b7 Ch 12 Core Reference"}, {"id": "hq23", "chapter": 12, "topic": "Exceptions & Comprehensions", "code": "try:\n    int(\"oops\")\nexcept ValueError:\n    print(\"retry\")\nelse:\n    print(\"ok\")", "answer": "retry", "options": ["retry", "ok", "ValueError", "retry\nok"], "hint": "The else block only runs if NO exception occurred inside try.", "why": "The conversion raises ValueError, so the handler runs and else is skipped.", "level": 1, "source": "Python Handbook \u00b7 Ch 12"}, {"id": "mcq200", "level": 2, "chapter": 4, "topic": "Lists & Tuples", "code": "t = ([1, 2], 3)\ntry:\n    t[0] += [4]\nexcept TypeError:\n    pass\nprint(t)", "answer": "([1, 2, 4], 3)", "options": ["([1, 2, [4]], 3)", "([1, 2], 3)", "TypeError", "([1, 2, 4], 3)"], "why": "Classic Python gotcha! 't[0] += [4]' first calls list.__iadd__, which mutates t[0] in-place to [1, 2, 4], and THEN attempts to reassign t[0] = ..., raising TypeError!", "hint": "+= on a list inside a tuple BOTH mutates the list in-place AND raises TypeError on tuple assignment!", "source": "Python 3 Docs \u00b7 Augmented Assignment on Tuple Element"}], "repeatQuestionIds": ["mcq27"], "answers": [{"choice": "b", "prediction": null, "correct": true, "topic": "Lists & Tuples", "usedHint": false, "wasRepeat": true}, {"choice": "16", "prediction": null, "correct": true, "topic": "Variables & Operators", "usedHint": false, "wasRepeat": false}, {"choice": "Guest", "prediction": null, "correct": true, "topic": "Conditions & Logic", "usedHint": true, "wasRepeat": false}, {"choice": "A", "prediction": null, "correct": true, "topic": "Conditions & Logic", "usedHint": false, "wasRepeat": false}, {"choice": "[1, 2, 3]", "prediction": null, "correct": false, "topic": "Lists & Tuples", "usedHint": false, "wasRepeat": false}, {"choice": "Even", "prediction": null, "correct": true, "topic": "Conditions & Logic", "usedHint": false, "wasRepeat": false}, {"choice": "int", "prediction": null, "correct": false, "topic": "Variables & Operators", "usedHint": false, "wasRepeat": false}, {"choice": "1:x 1:y ", "prediction": null, "correct": false, "topic": "Exceptions & Comprehensions", "usedHint": true, "wasRepeat": false}, {"choice": "ValueError", "prediction": null, "correct": false, "topic": "Exceptions & Comprehensions", "usedHint": false, "wasRepeat": false}, {"choice": "([1, 2, 4], 3)", "prediction": null, "correct": true, "topic": "Lists & Tuples", "usedHint": false, "wasRepeat": false}], "hintShown": false, "hintsUsedMap": {"mcq143": true, "mcq58": true}, "drafts": {}, "passed": [], "skipped": [], "doneChallenges": [], "codeHints": {}, "repeatChallengeIds": [], "codingAttempts": 0, "phase": "done", "challengeIds": [0], "xpGained": 70, "feedback": false, "qualified": false}, "masteredMcqs": ["hq13", "mcq14", "mcq12", "mcq46", "mcq59", "hq1", "hq2", "mcq27", "mcq8", "hq11", "mcq36", "mcq200"], "masteredCodes": [], "hintUsedQuestions": ["mcq143", "mcq58"], "hintUsedCodes": [], "difficultyTier": 0, "cycleCounts": {"0": 11, "1": 0, "2": 1}, "topicStats": {"Lists & Tuples": {"correct": 3, "total": 5, "weak": true, "mastered": false, "recoveryCorrect": 1}, "Loops & Iteration": {"correct": 1, "total": 1, "weak": false, "mastered": false, "recoveryCorrect": 0}, "Strings & Slicing": {"correct": 1, "total": 1, "weak": false, "mastered": false, "recoveryCorrect": 0}, "Variables & Operators": {"correct": 2, "total": 4, "weak": true, "mastered": false, "recoveryCorrect": 0}, "Functions & Scope": {"correct": 1, "total": 1, "weak": false, "mastered": false, "recoveryCorrect": 0}, "Exceptions & Comprehensions": {"correct": 1, "total": 4, "weak": true, "mastered": false, "recoveryCorrect": 0}, "Conditions & Logic": {"correct": 3, "total": 4, "weak": false, "mastered": true, "recoveryCorrect": 3}, "Modules & pip": {"correct": 2, "total": 2, "weak": false, "mastered": false, "recoveryCorrect": 0}}, "topicDrill": null, "lastRoute": "#today", "updatedAt": 1794252537758, "handbook": {"reviewed": [], "checks": {"hq1": "4", "hq2": "5"}, "drafts": {"hp1": "def greeting(name):\n    return f\"Good afternoon,{name}!\"\n\n    # Write your solution here\n  "}, "passed": [], "skipped": ["hp1"]}, "ladder": {"passed": [], "skipped": [], "completed": [], "drafts": {}, "hints": {}, "filter": "all"}, "currentStreak": 1, "profile": {"name": "savanth"}, "answerLog": [{"d": "2026-11-07", "l": 0, "c": 1, "t": "Loops & Iteration"}, {"d": "2026-11-07", "l": 0, "c": 1, "t": "Strings & Slicing"}, {"d": "2026-11-07", "l": 0, "c": 1, "t": "Variables & Operators"}, {"d": "2026-11-07", "l": 0, "c": 1, "t": "Functions & Scope"}, {"d": "2026-11-07", "l": 0, "c": 0, "t": "Lists & Tuples"}, {"d": "2026-11-07", "l": 0, "c": 0, "t": "Exceptions & Comprehensions"}, {"d": "2026-11-07", "l": 0, "c": 1, "t": "Exceptions & Comprehensions"}, {"d": "2026-11-07", "l": 1, "c": 0, "t": "Conditions & Logic"}, {"d": "2026-11-07", "l": 2, "c": 0, "t": "Variables & Operators"}, {"d": "2026-11-10", "l": 0, "c": 1, "t": "Lists & Tuples"}, {"d": "2026-11-10", "l": 0, "c": 1, "t": "Variables & Operators"}, {"d": "2026-11-10", "l": 0, "c": 1, "t": "Conditions & Logic"}, {"d": "2026-11-10", "l": 0, "c": 1, "t": "Conditions & Logic"}, {"d": "2026-11-10", "l": 0, "c": 0, "t": "Lists & Tuples"}, {"d": "2026-11-10", "l": 0, "c": 1, "t": "Conditions & Logic"}, {"d": "2026-11-10", "l": 0, "c": 0, "t": "Variables & Operators"}, {"d": "2026-11-10", "l": 0, "c": 0, "t": "Exceptions & Comprehensions"}, {"d": "2026-11-10", "l": 1, "c": 0, "t": "Exceptions & Comprehensions"}, {"d": "2026-11-10", "l": 2, "c": 1, "t": "Lists & Tuples"}], "activity": {"2026-11-07": 10, "2026-11-10": 10}, "xp": 120, "bestAnswerStreak": 4};
 function loadState() {
   let loaded = null;
   try {
@@ -147,6 +182,10 @@ function loadState() {
       const rawBackup = localStorage.getItem(BACKUP_KEY);
       if (rawBackup) loaded = JSON.parse(rawBackup);
     } catch (e) {}
+  }
+
+  if (!loaded && typeof SEED_STATE !== "undefined") {
+    loaded = JSON.parse(JSON.stringify(SEED_STATE));
   }
 
   return migrateState(loaded);
@@ -173,6 +212,26 @@ function base64ToState(b64) {
 
 function checkUrlSyncImport() {
   const hash = location.hash;
+  const z = hash.match(/^#syncz=([A-Za-z0-9_-]+)/);
+  if (z) {
+    // Decompression is async: restore, then re-render. Returning true stops init() from
+    // routing away in the meantime.
+    pdDecompressState(z[1])
+      .then((importedData) => {
+        adoptImportedState(importedData);
+        save();
+        history.replaceState(null, document.title, window.location.pathname + window.location.search + (state.lastRoute || "#today"));
+        toast("Progress restored from your sync link", "good");
+        render();
+      })
+      .catch((err) => {
+        console.warn("Could not read sync link:", err);
+        toast("That sync link couldn't be read. Try copying it again.", "warn");
+        history.replaceState(null, document.title, window.location.pathname + "#today");
+        render();
+      });
+    return true;
+  }
   const match = hash.match(/^#(?:sync|import)=([A-Za-z0-9_-]+)/);
   if (!match) return false;
   try {
@@ -183,7 +242,7 @@ function checkUrlSyncImport() {
         Array.isArray(importedData.masteredMcqs) ||
         importedData.ladder)
     ) {
-      state = migrateState(importedData);
+      adoptImportedState(importedData);
       save();
       const targetRoute = state.lastRoute || "#today";
       history.replaceState(
@@ -201,6 +260,7 @@ function checkUrlSyncImport() {
 }
 
 let selected = null,
+  pdFreshFeedback = false, // true only for the render right after "Check answer" (plays pop/shake once)
   busy = false,
   lastTestOutput = {},
   ladderBusy = false,
@@ -260,7 +320,7 @@ function renderMcqSandbox(q) {
             <div class="sandbox-head">
               <strong>⚡ INTERACTIVE PYTHON 3 SANDBOX · EDIT &amp; RUN</strong>
               <div style="display:flex;gap:8px;align-items:center">
-                <button type="button" class="secondary" id="reset-mcq-sandbox" data-qid="${escapeHtml(q.id)}" style="padding:4px 10px;font-size:11px;background:#23382c;color:#d6ebd0;border-color:#385745">↺ Reset</button>
+                <button type="button" class="secondary sandbox-reset" id="reset-mcq-sandbox" data-qid="${escapeHtml(q.id)}" style="padding:4px 10px;font-size:11px">↺ Reset</button>
                 <button type="button" class="primary" id="run-mcq-sandbox" data-qid="${escapeHtml(q.id)}" style="padding:5px 12px;font-size:11.5px" ${mcqSandboxBusy ? "disabled" : ""}>
                   ${mcqSandboxBusy ? "Running…" : "▷ Run Output (⌘↵)"}
                 </button>
@@ -334,16 +394,163 @@ function save() {
     localStorage.setItem(KEY, serialized);
     localStorage.setItem(BACKUP_KEY, serialized);
   } catch (e) {
-    toast("Storage is unavailable. Export your progress before leaving.");
+    // Private browsing / blocked storage: the app keeps working in memory. Warn once, not on every save.
+    if (!save.warned) {
+      save.warned = true;
+      toast("This browser isn't saving progress (private mode?). Export it before you leave.", "warn");
+    }
   }
 }
 
-function toast(message) {
+function toast(message, kind) {
+  // enhance.js provides a nicer toast (icon + slide-in); fall back to the plain one.
+  if (typeof pdToast === "function") return pdToast(message, kind);
   const t = document.querySelector("#toast");
   if (!t) return;
   t.textContent = message;
   t.style.display = "block";
   setTimeout(() => (t.style.display = "none"), 4500);
+}
+
+// ---------- Profile helpers ----------
+const MAX_NAME = 40;
+
+function userName() {
+  return state.profile?.name || "";
+}
+
+// "Asha Rao" -> "AR", "Asha" -> "A", "" -> "?"
+function initialsOf(name) {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  const first = parts[0][0];
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+  return (first + last).toUpperCase();
+}
+
+function setUserName(raw) {
+  const name = String(raw || "").trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
+  if (!name) return false;
+  state.profile = { ...(state.profile || {}), name };
+  save(); // save() writes to localStorage inside try/catch
+  applyProfileUi();
+  return true;
+}
+
+// The sidebar lives outside #app, so it isn't rebuilt by render(); update it directly.
+function applyProfileUi() {
+  const name = userName();
+  const nameEl = document.querySelector("#profile-name");
+  const avatarEl = document.querySelector("#profile-avatar");
+  if (nameEl) nameEl.textContent = name || "Guest Learner";
+  if (avatarEl) avatarEl.textContent = name ? initialsOf(name) : "py";
+}
+
+// When progress is imported (sync link / JSON), keep the local name if the
+// imported data predates names.
+function adoptImportedState(data) {
+  const localName = userName();
+  state = migrateState(data);
+  if (!state.profile.name && localName) state.profile.name = localName;
+  applyProfileUi();
+}
+
+// ---------- Small UI helpers ----------
+
+// SVG progress ring. The trick: a circle's outline has length 2πr. Setting
+// stroke-dasharray to that length and stroke-dashoffset to the unfilled part
+// draws exactly `value / max` of the outline. rotate(-90) starts it at 12 o'clock.
+function ring(value, max, { size = 64, stroke = 6, label = "", center = "", cls = "" } = {}) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  const mid = size / 2;
+  return `<div class="ring ${cls}" style="width:${size}px;height:${size}px" role="img" aria-label="${escapeHtml(label)}">
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+      <circle class="ring-track" cx="${mid}" cy="${mid}" r="${r}" stroke-width="${stroke}" fill="none"/>
+      <circle class="ring-fill" cx="${mid}" cy="${mid}" r="${r}" stroke-width="${stroke}" fill="none"
+        stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - pct)).toFixed(2)}"
+        stroke-linecap="round" transform="rotate(-90 ${mid} ${mid})"/>
+    </svg>
+    ${center ? `<span class="ring-center">${center}</span>` : ""}
+  </div>`;
+}
+
+// Info popover built on <details>/<summary>: it opens on click, tap or Enter/Space
+// with no extra JS, and screen readers announce it as an expandable control.
+// A small global handler (see bindInfoTips) closes it on outside click or Escape.
+function infoTip(html, label = "More info") {
+  return `<details class="info-tip"><summary aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">i</summary><div class="info-pop" role="note">${html}</div></details>`;
+}
+
+function hasAnyProgress() {
+  const s = state.session;
+  return (
+    state.history.length > 0 ||
+    state.masteredMcqs.length > 0 ||
+    (state.ladder?.passed || []).length > 0 ||
+    Object.keys(state.topicStats || {}).length > 0 ||
+    Boolean(s && s.answers && s.answers.length > 0)
+  );
+}
+
+// Friendly first-run panel used instead of rows of zeros.
+function firstRunCard({ title, body, cta, ctaId = "start-first" }) {
+  return `<section class="first-run">
+    <div class="first-run-art" aria-hidden="true">
+      <span>&gt;&gt;&gt; streak</span><b>0<span class="cursor">▌</span></b>
+    </div>
+    <div class="first-run-copy">
+      <h3>${title}</h3>
+      <p>${body}</p>
+      <button class="primary" id="${ctaId}">${cta}</button>
+    </div>
+  </section>`;
+}
+
+// ---------- Welcome screen (first visit) ----------
+function welcomeHtml() {
+  const returning = hasAnyProgress();
+  return `<div class="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <form class="welcome-card" id="welcome-form" novalidate>
+      <span class="logo welcome-logo" aria-hidden="true">py<span>↗</span></span>
+      <h1 id="welcome-title">Python Daily</h1>
+      <p class="welcome-pitch">Ten minutes of Python a day: predict the output, write the code, watch your skills grow.</p>
+      ${returning ? `<p class="welcome-note">Your saved progress is still here. We just need a name for your profile.</p>` : ""}
+      <label for="welcome-name">What should we call you?</label>
+      <input id="welcome-name" name="name" type="text" autocomplete="given-name" maxlength="${MAX_NAME}" placeholder="Your name" required />
+      <button class="primary" id="welcome-start" type="submit" disabled>Start →</button>
+      <small>Saved only in this browser. You can change it later on your Profile.</small>
+    </form>
+  </div>`;
+}
+
+function showWelcome() {
+  if (document.querySelector("#welcome-host")) return; // already showing
+  let host = document.querySelector("#welcome-host");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "welcome-host";
+    document.body.appendChild(host);
+  }
+  host.innerHTML = welcomeHtml();
+  document.body.classList.add("welcome-open");
+  // `inert` removes the page behind the dialog from tab order and the accessibility tree.
+  const behind = document.querySelectorAll("body > aside, body > main, body > .tabbar, body > .skip-link");
+  behind.forEach((el) => (el.inert = true));
+  const input = host.querySelector("#welcome-name");
+  const btn = host.querySelector("#welcome-start");
+  input.addEventListener("input", () => (btn.disabled = !input.value.trim()));
+  host.querySelector("#welcome-form").addEventListener("submit", (e) => {
+    e.preventDefault(); // stay on the page; we handle the form ourselves
+    if (!setUserName(input.value)) return;
+    host.remove();
+    document.body.classList.remove("welcome-open");
+    behind.forEach((el) => (el.inert = false));
+    render();
+    toast(`Welcome, ${userName()}!`);
+  });
+  setTimeout(() => input.focus(), 50);
 }
 
 // Compute current difficulty tier (0..3) from either 50-question threshold milestones or qualifying sessions
@@ -360,6 +567,7 @@ function level() {
     state.difficultyTier = computed;
     state.cycleCounts = { 0: 0, 1: 0, 2: 0 };
     save();
+    if (typeof pdCelebrateTier === "function") pdCelebrateTier(computed);
   }
   return computed;
 }
@@ -490,9 +698,8 @@ function recordMasteredMcq(q) {
     if (cycleTotal >= 50) {
       if ((state.difficultyTier || 0) < DIFFICULTY_TIERS.length - 1) {
         state.difficultyTier = (state.difficultyTier || 0) + 1;
-        toast(
-          `🚀 50-Question Threshold Reached! Difficulty upgraded to ${DIFFICULTY_TIERS[state.difficultyTier].name}.`,
-        );
+        if (typeof pdCelebrateTier === "function") pdCelebrateTier(state.difficultyTier);
+        else toast(`50-question threshold reached! Difficulty upgraded to ${DIFFICULTY_TIERS[state.difficultyTier].name}.`);
       } else {
         toast("🏆 Completed another 50-Question Mastery Cycle!");
       }
@@ -514,6 +721,12 @@ function getAllMcqs() {
     }),
   );
   return [...curatedMcqBank, ...hbNormalized];
+}
+
+// Stable sort by difficulty (0 Easy, 1 Medium, 2 Hard). Array.prototype.sort is
+// stable, so questions of the same level keep their (already random) order.
+function sortByDifficulty(qs) {
+  return [...qs].sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
 }
 
 // Select non-repeating daily MCQs respecting the current 50-question Easy:Med:Hard ratio
@@ -587,7 +800,9 @@ function dailyQuestions(tierIdx) {
     ...pickByLevel(2, wantHard, usedIds),
   ];
 
-  return shuffle(selectedQuestions).map((q) => ({
+  // pickByLevel already returns each level in random order, so concatenating
+  // Easy, then Medium, then Hard gives a ramp that is still varied within a level.
+  return sortByDifficulty(selectedQuestions).map((q) => ({
     ...q,
     options: shuffle([...q.options]),
   }));
@@ -855,10 +1070,22 @@ function start() {
     return;
   }
   const l = level();
+  const repeatQuestions = new Set(state.hintUsedQuestions || []);
+  const qs = dailyQuestions(l);
+  const repeatQuestionIds = qs.filter((q) => repeatQuestions.has(q.id)).map((q) => q.id);
+
+  const challengeList = dailyChallenges(l);
+  const repeatCodes = new Set(state.hintUsedCodes || []);
+  const repeatChallengeIds = challengeList.filter((id) => {
+    const c = challenges[id];
+    return repeatCodes.has(c?.id || id);
+  });
+
   state.session = {
     date: day(),
     level: l,
-    questions: dailyQuestions(l),
+    questions: qs,
+    repeatQuestionIds,
     answers: [],
     hintShown: false,
     hintsUsedMap: {},
@@ -867,9 +1094,10 @@ function start() {
     skipped: [],
     doneChallenges: [],
     codeHints: {},
+    repeatChallengeIds,
     codingAttempts: 0,
     phase: "quiz",
-    challengeIds: dailyChallenges(l),
+    challengeIds: challengeList,
   };
   lastTestOutput = {};
   save();
@@ -889,50 +1117,39 @@ function streak() {
   return n;
 }
 
-// Reusable 50-Question Difficulty Ratio & Threshold Widget
+// Compact difficulty-mix card: a ring for "progress to the next tier", a bar per
+// difficulty for this 50-question cycle, and the rules tucked into an info popover.
 function renderRatioWidget(l) {
   const tier = DIFFICULTY_TIERS[l] || DIFFICULTY_TIERS[0];
-  const c0 = state.cycleCounts?.[0] || 0;
-  const c1 = state.cycleCounts?.[1] || 0;
-  const c2 = state.cycleCounts?.[2] || 0;
-  const cycleDone = c0 + c1 + c2;
+  const counts = [0, 1, 2].map((i) => state.cycleCounts?.[i] || 0);
+  const cycleDone = counts[0] + counts[1] + counts[2];
+  const isTop = l >= DIFFICULTY_TIERS.length - 1;
   const nextTier = DIFFICULTY_TIERS[Math.min(DIFFICULTY_TIERS.length - 1, l + 1)];
-  const allMcqs = getAllMcqs();
-
-  return `<section class="ratio-card">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
-      <div>
-        <div class="eyebrow">ADAPTIVE 50-QUESTION DIFFICULTY RATIO · NO REPEATED CORRECT QUESTIONS</div>
-        <h3 style="margin:6px 0 4px">Current Tier: ${tier.name}</h3>
-        <p class="muted" style="margin:0">Active 50-Question Mix: <strong>${tier.quota[0]} Easy · ${tier.quota[1]} Medium · ${tier.quota[2]} Hard</strong> · Correct questions are permanently marked mastered (${state.masteredMcqs.length} / ${allMcqs.length} mastered).</p>
-      </div>
-      <span class="pill">${cycleDone} / 50 toward next ratio shift</span>
+  const rules = `Every 50 correct answers (or 3 qualifying sessions) moves you up a tier.
+    ${isTop ? "You're on the top tier." : `Next tier mix: <b>${nextTier.quota[0]} Easy · ${nextTier.quota[1]} Medium · ${nextTier.quota[2]} Hard</b>.`}
+    Questions you get right never come back.`;
+  return `<section class="ratio-card mix-card">
+    <div class="mix-ring">
+      ${ring(cycleDone, 50, { size: 76, stroke: 7, label: `${cycleDone} of 50 toward the next tier`, center: `<b class="tnum">${cycleDone}</b><small>/50</small>` })}
+      <span class="muted">${isTop ? "this cycle" : "to next tier"}</span>
     </div>
-    <div class="stacked-bar" title="Target 50-Question Ratio: ${tier.quota[0]} Easy / ${tier.quota[1]} Medium / ${tier.quota[2]} Hard">
-      <div class="stacked-seg-easy" style="width:${(tier.quota[0] / 50) * 100}%"></div>
-      <div class="stacked-seg-med" style="width:${(tier.quota[1] / 50) * 100}%"></div>
-      <div class="stacked-seg-hard" style="width:${(tier.quota[2] / 50) * 100}%"></div>
-    </div>
-    <div class="ratio-legend">
-      <div class="ratio-box">
-        <span class="diff-badge diff-0">● Easy Quota</span>
-        <strong>${c0} / ${tier.quota[0]} <span style="font-size:12px;font-weight:500;color:var(--muted)">in current 50</span></strong>
-        <small>${Math.round((tier.quota[0] / 50) * 100)}% of cycle · Foundation</small>
+    <div class="mix-body">
+      <div class="mix-head">
+        <h3>Difficulty mix <span class="pill pill-sm">${escapeHtml(tier.name)}</span></h3>
+        ${infoTip(rules, "How difficulty tiers work")}
       </div>
-      <div class="ratio-box">
-        <span class="diff-badge diff-1">● Medium Quota</span>
-        <strong>${c1} / ${tier.quota[1]} <span style="font-size:12px;font-weight:500;color:var(--muted)">in current 50</span></strong>
-        <small>${Math.round((tier.quota[1] / 50) * 100)}% of cycle · Builder</small>
+      <div class="mix-bars">
+        ${["Easy", "Medium", "Hard"]
+          .map(
+            (lbl, i) => `<div class="mix-bar" title="${lbl}: ${counts[i]} of ${tier.quota[i]} this cycle">
+              <span class="diff-dot diff-dot-${i}" aria-hidden="true"></span>
+              <span class="mix-label">${lbl}</span>
+              <div class="hbar-track"><div class="hbar-fill mix-fill-${i}" style="width:${tier.quota[i] ? Math.min(100, (counts[i] / tier.quota[i]) * 100) : 0}%"></div></div>
+              <span class="tnum mix-count">${counts[i]}/${tier.quota[i]}</span>
+            </div>`,
+          )
+          .join("")}
       </div>
-      <div class="ratio-box">
-        <span class="diff-badge diff-2">● Hard Quota</span>
-        <strong>${c2} / ${tier.quota[2]} <span style="font-size:12px;font-weight:500;color:var(--muted)">in current 50</span></strong>
-        <small>${Math.round((tier.quota[2] / 50) * 100)}% of cycle · Problem Solver</small>
-      </div>
-    </div>
-    <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted)">
-      <span>Threshold rule: Reaching <strong>50 correct questions</strong> (or 3 qualifying sessions) shifts ratio to <strong>${nextTier.quota[0]} Easy · ${nextTier.quota[1]} Med · ${nextTier.quota[2]} Hard</strong>.</span>
-      <a href="#progress" style="color:var(--green);font-weight:600">View full performance graphs →</a>
     </div>
   </section>`;
 }
@@ -943,133 +1160,123 @@ function dashboard() {
     s = state.session,
     done = state.history.find((x) => x.date === day());
 
-  const weakEntries = Object.entries(state.topicStats || {}).filter(
-    ([, st]) => st.weak,
-  );
-  const ladderDone = (state.ladder?.passed || []).length;
-  const nextLadderStep = Math.min(50, ladderDone + 1);
-  const nextLadderProb = codingLadder.find((p) => p.step === nextLadderStep);
-  const hasAnyProgress =
-    state.history.length > 0 ||
-    state.masteredMcqs.length > 0 ||
-    ladderDone > 0 ||
-    Boolean(s && s.answers && s.answers.length > 0);
+  const weakEntries = Object.entries(state.topicStats || {}).filter(([, st]) => st.weak);
+  const passed = state.ladder?.passed || [];
+  const ladderDone = passed.length;
+  const nextStep = Math.min(50, ladderDone + 1);
+  const name = userName();
+  const fresh = !hasAnyProgress();
+  const inProgress = s && s.date === day() && !done;
+  const answeredToday = done ? done.total : inProgress ? s.answers.length : 0;
+  const totalToday = done ? done.total : inProgress ? s.questions.length : tier.mcqsPerDay;
 
-  const resumeHeroCardHtml = hasAnyProgress
-    ? `<section class="resume-hero-card">
-        <div class="resume-hero-main">
-          <div class="eyebrow" style="color:var(--green)">⚡ RESUME WHERE YOU LEFT OFF</div>
-          <h2 style="margin:6px 0 8px">Your Progress is Saved</h2>
-          <div class="resume-badges">
-            <span class="status-pill good">⌗ Ladder: #${nextLadderStep} of 50 ${ladderDone ? `(${ladderDone} passed)` : ""}</span>
-            <span class="status-pill ${s && s.date === day() && s.phase !== "done" ? "weak" : "learning"}">
-              ◈ Daily Round: ${done ? "Completed today ✓" : s && s.date === day() ? `In progress (${s.answers.length}/${s.questions.length} answered)` : "Ready to start"}
-            </span>
-            <span class="status-pill learning">✓ ${state.masteredMcqs.length} MCQs Mastered</span>
-            ${weakEntries.length ? `<span class="status-pill weak">🎯 ${weakEntries.length} Weak Topics</span>` : ""}
-          </div>
-          <p class="muted" style="margin:10px 0 0">
-            ${
-              s && s.date === day() && s.phase !== "done"
-                ? `You have an active session from today (${s.answers.length}/${s.questions.length} questions answered). Click below to jump straight back in!`
-                : nextLadderProb
-                  ? `Next up in the 50-Code Ladder: <strong>#${nextLadderStep}. ${escapeHtml(nextLadderProb.title)}</strong> (${diffLabels[nextLadderProb.level]}).`
-                  : "All daily questions and ladder challenges are up to date."
-            }
-          </p>
-        </div>
-        <div class="resume-hero-action">
-          ${
-            s && s.date === day() && s.phase !== "done"
-              ? `<a class="primary" href="#practice" style="padding:12px 20px;font-size:14px">Resume Today's Session →</a>`
-              : `<a class="primary" href="#ladder/${nextLadderStep}" style="padding:12px 20px;font-size:14px">Continue Ladder #${nextLadderStep} →</a>`
-          }
-          <button class="secondary" id="dash-open-sync" style="padding:9px 16px;font-size:12px">🔄 Sync / Backup</button>
-        </div>
-      </section>`
-    : `<section class="resume-hero-card" style="border-style:dashed">
-        <div class="resume-hero-main">
-          <div class="eyebrow">FIRST TIME ON THIS BROWSER / DOMAIN?</div>
-          <h3 style="margin:6px 0 6px">Welcome to Python Daily</h3>
-          <p class="muted" style="margin:0">If you already have progress from localhost, another tab, or your phone, you can restore it in 1 click!</p>
-        </div>
-        <div class="resume-hero-action">
-          <button class="primary" id="dash-open-sync" style="padding:10px 18px">🔄 Sync / Import Existing Progress</button>
-        </div>
-      </section>`;
+  // Ladder zones: #1-20 Easy, #21-38 Medium, #39-50 Hard
+  const zones = [
+    { label: "Easy", n: passed.filter((x) => x <= 20).length, of: 20 },
+    { label: "Medium", n: passed.filter((x) => x >= 21 && x <= 38).length, of: 18 },
+    { label: "Hard", n: passed.filter((x) => x >= 39).length, of: 12 },
+  ];
 
   return `<div class="heading">
     <div>
       <div class="eyebrow">YOUR DAILY DOSE OF PYTHON</div>
-      <h1>Small steps. Real progress.</h1>
-      <p class="sub">Welcome back, Savanth. Correctly answered questions never repeat, and your difficulty mix adapts as you grow.</p>
+      <h1>${name ? `Hi, ${escapeHtml(name)}.` : "Small steps. Real progress."}</h1>
+      <p class="sub">${fresh ? "Instant guest access — pick a starting track or jump right in." : "Small steps. Real progress."}</p>
     </div>
-    <span class="pill">↗ ${tier.name}</span>
+    <span class="pill">↗ ${escapeHtml(tier.name)}</span>
   </div>
-  <div class="stats">
-    <div class="stat">
-      <label>◷ Practice streak</label>
-      <strong>${streak()} <span style="font-size:14px">days</span></strong>
-      <small>${state.masteredMcqs.length} unique MCQs mastered</small>
-    </div>
-    <div class="stat">
-      <label>⌗ 50-Code Ladder</label>
-      <strong>${ladderDone} <span style="font-size:14px">/ 50</span></strong>
-      <small><a href="#ladder" style="color:var(--green);font-weight:600">Open sequential ladder →</a></small>
-    </div>
-    <div class="stat">
-      <label>🎯 Weak topics</label>
-      <strong>${weakEntries.length}</strong>
-      <small><a href="#progress" style="color:var(--green);font-weight:600">${weakEntries.length ? "Explore & practice weak topics →" : "All tested topics on track →"}</a></small>
-    </div>
-  </div>
-  ${resumeHeroCardHtml}
-  ${renderRatioWidget(l)}
-  <div class="grid">
+
+  ${
+    fresh && !state.profile?.trackChosen
+      ? `<section class="pd-track-picker" aria-label="Choose your starting level">
+          <div class="pd-track-head">
+            <div>
+              <span class="eyebrow">ZERO SIGN-UP · INSTANT PLAY</span>
+              <h3>Choose your starting comfort level (or jump straight in)</h3>
+            </div>
+            <a href="#progress" class="muted" style="font-size:12px">👤 Personalize display name →</a>
+          </div>
+          <div class="pd-track-grid">
+            <button type="button" class="pd-track-card" data-pick-tier="0">
+              <span class="pd-track-dot" style="background:var(--c-easy)"></span>
+              <div>
+                <strong>Beginner · Foundation</strong>
+                <small>Variables, strings, loops &amp; output prediction</small>
+              </div>
+            </button>
+            <button type="button" class="pd-track-card" data-pick-tier="1">
+              <span class="pd-track-dot" style="background:var(--c-med)"></span>
+              <div>
+                <strong>Intermediate · Builder</strong>
+                <small>Lists, dicts, comprehensions &amp; tricky scopes</small>
+              </div>
+            </button>
+            <button type="button" class="pd-track-card" data-pick-tier="2">
+              <span class="pd-track-dot" style="background:var(--c-hard)"></span>
+              <div>
+                <strong>Interview Prep · Solver</strong>
+                <small>Edge cases, OOP, algorithms &amp; debugging</small>
+              </div>
+            </button>
+          </div>
+        </section>`
+      : ""
+  }
+
+  <div class="grid" style="margin-bottom:20px">
     <section class="hero">
-      <div class="eyebrow">${done ? "TODAY, COMPLETED" : "TODAY’S PRACTICE"} <span style="float:right">01 / MANDATORY DAILY</span></div>
-      <div class="decoration">{ py }</div>
+      <div class="eyebrow">${done ? "TODAY, COMPLETED" : "TODAY’S PRACTICE"}</div>
+      <div class="decoration" aria-hidden="true">{ py }</div>
+      ${pdHeroExtras(answeredToday, totalToday)}
       <h2>${done ? "Another step forward." : "Think it through.\nThen write it out."}</h2>
-      <p>${done ? "Your session is saved. Come back tomorrow for your next round, or climb the 50-Code Ladder anytime." : "Unseen questions tailored to your current Easy/Medium/Hard ratio and weak topics."}</p>
       <div class="tags">
-        <span>${tier.mcqsPerDay} non-repeating MCQs</span>
+        <span>${tier.mcqsPerDay} MCQs</span>
         <span>${tier.codesPerDay} coding challenge${tier.codesPerDay > 1 ? "s" : ""}</span>
-        <span>${tier.quota[0]}E : ${tier.quota[1]}M : ${tier.quota[2]}H ratio</span>
       </div>
-      <button id="start" class="primary">${done ? "View today’s results" : s && s.date === day() ? "Continue practice →" : "Start today’s practice →"}</button>
+      <button id="start" class="primary">${done ? "View today’s results" : inProgress ? "Continue practice →" : "Start today’s practice →"}</button>
     </section>
-    <section class="panel">
-      <h3>50-Question Sequential Coding Ladder</h3>
-      <p class="muted" style="margin-top:4px">Separate from your daily round—50 level-wise Python coding problems where genuinely passing Question #k unlocks Question #(k+1). Strict progression: no solutions or skips.</p>
-      <div class="steps" style="margin-top:16px">
-        <div class="step">
-          <b>L1</b>
-          <div>
-            <strong>Easy · Questions #1–#20</strong>
-            <p>${state.ladder.passed.filter((n) => n <= 20).length} / 20 passed · Core syntax, strings, lists &amp; loops</p>
-          </div>
-        </div>
-        <div class="step">
-          <b>L2</b>
-          <div>
-            <strong>Medium · Questions #21–#38</strong>
-            <p>${state.ladder.passed.filter((n) => n >= 21 && n <= 38).length} / 18 passed · Dicts, recursion, files &amp; OOP</p>
-          </div>
-        </div>
-        <div class="step">
-          <b>L3</b>
-          <div>
-            <strong>Hard · Questions #39–#50</strong>
-            <p>${state.ladder.passed.filter((n) => n >= 39).length} / 12 passed · Sliding window, stacks, DP &amp; matrices</p>
-          </div>
-        </div>
+    <section class="panel ladder-panel">
+      <div class="mix-head">
+        <h3>50-Code Ladder</h3>
+        <span class="ladder-head-tools">
+          <span class="pill pill-sm tnum">${ladderDone}/50</span>
+          ${infoTip("A separate track of 50 coding problems, Easy to Hard. Passing one unlocks the next. Revealed solutions don't count.", "How the ladder works")}
+        </span>
       </div>
-      <a href="#ladder/${Math.min(50, ladderDone + 1)}" class="secondary" style="display:inline-block;margin-top:16px">Continue Ladder at Question #${Math.min(50, ladderDone + 1)} →</a>
+      ${pdLadderPathHtml()}
+      <a href="#ladder/${nextStep}" class="secondary ladder-continue">${ladderDone === 0 ? "Start the ladder →" : ladderDone >= 50 ? "Review the ladder →" : `Continue at #${nextStep} →`}</a>
     </section>
   </div>
+
+  ${
+    fresh
+      ? firstRunCard({
+          title: "Your streak starts today",
+          body: "Finish one session and your streak, mastered questions and weak topics will show up here.",
+          cta: "Do your first session →",
+        })
+      : `<div class="stats">
+    <div class="stat">
+      <label>Practice streak</label>
+      <strong class="tnum"><span data-count="${streak()}">${streak()}</span> <span style="font-size:14px">${streak() === 1 ? "day" : "days"}</span></strong>
+      <small>${streak() ? "Keep it going tomorrow" : `<button type="button" class="stat-link" data-start>Practise today to restart it →</button>`}</small>
+    </div>
+    <div class="stat">
+      <label>Questions mastered</label>
+      <strong class="tnum"><span data-count="${state.masteredMcqs.length}">${state.masteredMcqs.length}</span> <span style="font-size:14px">/ ${getAllMcqs().length}</span></strong>
+      <small>Right answers never repeat</small>
+    </div>
+    <div class="stat">
+      <label>Weak topics</label>
+      <strong class="tnum"><span data-count="${weakEntries.length}">${weakEntries.length}</span></strong>
+      <small><a href="#progress" class="stat-link">${weakEntries.length ? "Practise them →" : "All on track →"}</a></small>
+    </div>
+  </div>
+  ${renderRatioWidget(l)}`
+  }
   ${
     weakEntries.length
-      ? `<div class="section-head"><h3>Weak topics needing your attention</h3><a href="#progress">View all topic bars ↗</a></div>
+      ? `<div class="section-head"><h3>Weak topics</h3><a href="#progress">See all ↗</a></div>
          <div class="weak-grid">
            ${weakEntries
              .slice(0, 4)
@@ -1077,18 +1284,16 @@ function dashboard() {
                const meta = TOPIC_META.find((m) => m.name === tName) || TOPIC_META[0];
                const perf = getPerformanceTier(st);
                const rec = st.recoveryCorrect || 0;
-               const recBarClass = getRecoveryBarClass(rec);
                return `<div class="weak-card">
                  <div style="display:flex;justify-content:space-between;align-items:center">
                    <span class="status-pill ${perf.colorClass}">${perf.label}</span>
-                   <span class="muted">Recovery: ${rec} / 3 correct</span>
+                   <span class="muted tnum" title="Answer 3 questions in this topic correctly to recover it">${rec}/3 to recover</span>
                  </div>
                  <h4>${escapeHtml(tName)}</h4>
-                 <div class="hbar-track"><div class="hbar-fill ${recBarClass}" style="width:${Math.max(8, (rec / 3) * 100)}%"></div></div>
-                 <p>Answer ${3 - rec} more question${3 - rec === 1 ? "" : "s"} in this topic correctly to mark it as <strong>Good / Mastered</strong>.</p>
-                 <div class="action-group" style="margin-top:4px">
-                   <a class="primary" href="#topic/${meta.id}" style="padding:8px 13px;font-size:12px">🎯 Explore &amp; practice topic →</a>
-                   <a class="secondary" href="#concepts/ch${meta.chapter}" style="padding:8px 13px;font-size:12px">📖 Read Ch ${meta.chapter}</a>
+                 <div class="hbar-track"><div class="hbar-fill ${getRecoveryBarClass(rec)}" style="width:${Math.max(8, (rec / 3) * 100)}%"></div></div>
+                 <div class="action-group" style="margin-top:12px">
+                   <a class="primary" href="#topic/${meta.id}" style="padding:8px 13px;font-size:12px">Practise →</a>
+                   <a class="secondary" href="#concepts/ch${meta.chapter}" style="padding:8px 13px;font-size:12px">Read Ch ${meta.chapter}</a>
                  </div>
                </div>`;
              })
@@ -1118,6 +1323,24 @@ function finish() {
   render();
 }
 
+// One answer option. After checking: the right answer gets a check icon and a "pop",
+// a wrong pick gets an x and a short shake, the rest are dimmed (text stays readable).
+function optionButton(o, i, q, a, attr) {
+  let cls = selected === o ? "selected" : "";
+  let mark = "";
+  if (a) {
+    const fresh = pdFreshFeedback ? " fresh" : "";
+    if (o === q.answer) {
+      cls = "correct" + fresh;
+      mark = `<i class="opt-mark" aria-label="Correct answer">${typeof ic === "function" ? ic("check") : "✓"}</i>`;
+    } else if (o === a.choice) {
+      cls = "wrong" + fresh;
+      mark = `<i class="opt-mark" aria-label="Your answer">${typeof ic === "function" ? ic("x") : "✗"}</i>`;
+    } else cls = "dim";
+  }
+  return `<button class="option ${cls}" ${attr}="${i}" aria-pressed="${!a && selected === o}" ${a ? "disabled" : ""}><b>${"ABCD"[i]}</b><span>${escapeHtml(o)}</span>${mark}</button>`;
+}
+
 function quiz() {
   const s = state.session;
   if (!s) {
@@ -1137,7 +1360,7 @@ function quiz() {
     q = s.questions[index],
     a = s.feedback ? s.answers.at(-1) : null,
     qDiff = q.level ?? 0;
-  const isRepeatQ = (state.hintUsedQuestions || []).includes(q.id);
+  const isRepeatQ = Boolean(s.repeatQuestionIds && s.repeatQuestionIds.includes(q.id));
 
   return `<div class="quiz">
     <a href="#today" class="muted">← Back to workspace</a>
@@ -1153,21 +1376,23 @@ function quiz() {
     <div class="bar"><div style="width:${(index / s.questions.length) * 100}%"></div></div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${levels[s.level]} · PREDICT THE OUTPUT · 250-QUESTION BANK`}</div>
+        <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${diffLabels[qDiff].toUpperCase()} QUESTION · PREDICT THE OUTPUT`}</div>
         ${getSourceBadgeHtml(q.source)}
       </div>
-      <h2 style="margin-top:14px">What will this code print?</h2>
+      <div class="q-title-row"><h2 style="margin-top:14px">What will this code print?</h2>${pdPredictToggle(q, a)}</div>
       <pre>${escapeHtml(q.code)}</pre>
       ${renderMcqSandbox(q)}
       ${
-        !isRepeatQ && s.hintShown && q.hint
+        s.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
           : ""
       }
-      <div class="options">${q.options
+      ${pdPredictPanel(q, a, "check")}
+      ${a ? pdPredictResult(a, q) : ""}
+      <div class="options" ${pdPredictGated(q, a) ? "hidden" : ""}>${q.options
         .map(
           (o, i) =>
-            `<button class="option ${a ? (o === q.answer ? "correct" : o === a.choice ? "wrong" : "") : selected === o ? "selected" : ""}" data-option="${i}" ${a ? "disabled" : ""}><b>${"ABCD"[i]}</b><span>${escapeHtml(o)}</span></button>`,
+            optionButton(o, i, q, a, "data-option"),
         )
         .join("")}</div>
       ${
@@ -1197,20 +1422,22 @@ function quiz() {
         <div class="action-group">
           <span class="muted">${s.answers.filter((x) => x.correct).length} correct so far</span>
           ${
-            !a && q.hint && !s.hintShown && !isRepeatQ
-              ? `<button class="hint-btn" id="quiz-hint">💡 Hint</button>`
-              : isRepeatQ && !a
-                ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
-                : ""
+            isRepeatQ && !a
+              ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
+              : !a && q.hint && !s.hintShown
+                ? `<button class="hint-btn" id="quiz-hint">💡 Hint</button>`
+                : !a && q.hint && s.hintShown
+                  ? `<span class="badge" style="background:var(--amber-light);color:var(--amber);font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px">💡 Hint revealed</span>`
+                  : ""
           }
         </div>
-        <button class="primary" id="${a ? "next" : "check"}" ${!a && selected === null ? "disabled" : ""}>${a ? "Continue →" : "Check answer"}</button>
+        <button class="primary" id="${a ? "next" : "check"}" ${!a && selected === null ? "disabled" : ""} ${pdPredictGated(q, a) ? "hidden" : ""}>${a ? "Continue →" : "Check answer"}</button>
       </div>
       <div class="kbd-bar">
         <div class="kbd-group">
           <span><kbd class="kbd-key">1–4</kbd> or <kbd class="kbd-key">A–D</kbd> Select</span>
           <span><kbd class="kbd-key">Enter ↵</kbd> ${a ? "Continue" : "Check"}</span>
-          ${!a && q.hint && !isRepeatQ ? `<span><kbd class="kbd-key">H</kbd> Hint</span>` : ""}
+          ${!a && q.hint && !isRepeatQ && !s.hintShown ? `<span><kbd class="kbd-key">H</kbd> Hint</span>` : ""}
         </div>
         <span>Source: <strong>${escapeHtml(q.source || "Python 3 Core")}</strong></span>
       </div>
@@ -1221,39 +1448,7 @@ function quiz() {
 function result() {
   const s = state.session,
     r = state.history.find((x) => x.date === s.date);
-  const skippedCount = r.skippedCodes || 0;
-  const uniqueWeak = [...new Set(r.weak)];
-  return `<div class="quiz panel">
-    <div class="eyebrow">SESSION COMPLETE · ${s.date}</div>
-    <h1>${r.score} / ${r.total}</h1>
-    <h2>${r.codePassed ? "You put your knowledge to work." : r.qualified ? "Your quiz checkpoint is passed." : "A clearer picture of what to practise."}</h2>
-    <p class="sub">${
-      r.codePassed
-        ? `${r.codes} coding challenge${r.codes > 1 ? "s" : ""} passed. Correctly answered MCQs have been permanently retired from future rounds.`
-        : r.qualified
-          ? `${r.codes} coding challenge${r.codes === 1 ? "" : "s"} passed${skippedCount ? ` · ${skippedCount} skipped (solution viewed, total correct unchanged)` : ""}.`
-          : "Today’s missed topics have been flagged in your Profile so you can explore and master them."
-    }</p>
-    ${
-      uniqueWeak.length
-        ? `<div class="feedback">
-            <strong>Weak topics detected today (click to explore &amp; practice):</strong>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-              ${uniqueWeak
-                .map((tName) => {
-                  const meta = TOPIC_META.find((m) => m.name === normalizeTopic(tName)) || TOPIC_META[0];
-                  return `<a class="secondary" href="#topic/${meta.id}" style="padding:7px 12px;font-size:12px">🎯 Explore ${escapeHtml(meta.name)} →</a>`;
-                })
-                .join("")}
-            </div>
-          </div>`
-        : ""
-    }
-    <div class="action-group">
-      <a class="primary" href="#progress">See Profile, Graphs &amp; Weak Topics →</a>
-      <a class="secondary" href="#ladder">Open 50-Code Ladder →</a>
-    </div>
-  </div>`;
+  return pdResultHtml(s, r); // results screen lives in enhance.js
 }
 
 function coding() {
@@ -1270,7 +1465,7 @@ function coding() {
   const isPassed = s.passed.includes(id);
   const isSkipped = s.skipped.includes(id);
   const canContinue = isPassed || isSkipped;
-  const isRepeatCode = (state.hintUsedCodes || []).includes(cid);
+  const isRepeatCode = Boolean(s.repeatChallengeIds && s.repeatChallengeIds.includes(id));
 
   return `<div class="quiz">
     <a href="#today" class="muted">← Save and return to workspace</a>
@@ -1288,7 +1483,7 @@ function coding() {
       <pre>Input arguments: ${escapeHtml(JSON.stringify(c.tests[0][0]))}\nExpected return: ${escapeHtml(JSON.stringify(c.tests[0][1]))}</pre>
 
       ${
-        !isRepeatCode && hintCount > 0 && hints.length
+        hintCount > 0 && hints.length
           ? `<div class="hint-box">
               ${hints
                 .slice(0, hintCount)
@@ -1480,7 +1675,7 @@ function ladderPage(stepParam) {
               <small class="muted">${statusText}</small>
             </div>
           </div>
-          <span style="font-weight:700;color:${unlocked ? "var(--green)" : "var(--muted)"}">${unlocked ? "Solve →" : "🔒"}</span>
+          <span style="font-weight:700;color:${unlocked ? "var(--green-fg)" : "var(--muted)"}">${unlocked ? "Solve →" : "🔒"}</span>
         </a>`;
       })
       .join("")}
@@ -1587,11 +1782,14 @@ function startTopicDrill(topicMeta) {
     .slice(0, 5)
     .map((q) => ({ ...q, options: shuffle([...q.options]) }));
 
+  const repeatQuestionIds = questions.filter((q) => hintUsedSet.has(q.id)).map((q) => q.id);
+
   state.topicDrill = {
     topicId: topicMeta.id,
     topicName: topicMeta.name,
     chapter: topicMeta.chapter,
     questions,
+    repeatQuestionIds,
     answers: [],
     feedback: false,
     hintShown: false,
@@ -1629,7 +1827,7 @@ function topicPage(topicId) {
     const idx = drill.answers.length - (drill.feedback ? 1 : 0);
     const q = drill.questions[idx];
     const a = drill.feedback ? drill.answers.at(-1) : null;
-    const isRepeatQ = (state.hintUsedQuestions || []).includes(q.id);
+    const isRepeatQ = Boolean(drill.repeatQuestionIds && drill.repeatQuestionIds.includes(q.id));
 
     drillHtml = `<section class="panel" style="border:2px solid var(--green)">
       <div class="quiz-top" style="margin-top:0">
@@ -1642,19 +1840,21 @@ function topicPage(topicId) {
         </span>
       </div>
       <div class="bar"><div style="width:${(idx / drill.questions.length) * 100}%"></div></div>
-      <h3>What will this code print?</h3>
+      <div class="q-title-row"><h3>What will this code print?</h3>${pdPredictToggle(q, a)}</div>
       <pre>${escapeHtml(q.code)}</pre>
       ${renderMcqSandbox(q)}
       ${
-        !isRepeatQ && drill.hintShown && q.hint
+        drill.hintShown && q.hint
           ? `<div class="hint-box"><strong>💡 Hint</strong>${escapeHtml(q.hint)}</div>`
           : ""
       }
-      <div class="options">
+      ${pdPredictPanel(q, a, "drill-check")}
+      ${a ? pdPredictResult(a, q) : ""}
+      <div class="options" ${pdPredictGated(q, a) ? "hidden" : ""}>
         ${q.options
           .map(
             (o, i) =>
-              `<button class="option ${a ? (o === q.answer ? "correct" : o === a.choice ? "wrong" : "") : selected === o ? "selected" : ""}" data-drill-option="${i}" ${a ? "disabled" : ""}><b>${"ABCD"[i]}</b><span>${escapeHtml(o)}</span></button>`,
+              optionButton(o, i, q, a, "data-drill-option"),
           )
           .join("")}
       </div>
@@ -1685,14 +1885,16 @@ function topicPage(topicId) {
         <div class="action-group">
           <span class="muted">Recovery toward Good/Mastered: ${Math.min(3, st.recoveryCorrect || 0)} / 3 correct</span>
           ${
-            !a && q.hint && !drill.hintShown && !isRepeatQ
-              ? `<button class="hint-btn" id="drill-hint">💡 Hint</button>`
-              : isRepeatQ && !a
-                ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
-                : ""
+            isRepeatQ && !a
+              ? `<span class="repeat-hint-disabled">↺ Repeat attempt (Hint disabled)</span>`
+              : !a && q.hint && !drill.hintShown
+                ? `<button class="hint-btn" id="drill-hint">💡 Hint</button>`
+                : !a && q.hint && drill.hintShown
+                  ? `<span class="badge" style="background:var(--amber-light);color:var(--amber);font-size:12px;font-weight:600;padding:6px 12px;border-radius:6px">💡 Hint revealed</span>`
+                  : ""
           }
         </div>
-        <button class="primary" id="${a ? "drill-next" : "drill-check"}" ${!a && selected === null ? "disabled" : ""}>${a ? "Continue →" : "Check answer"}</button>
+        <button class="primary" id="${a ? "drill-next" : "drill-check"}" ${!a && selected === null ? "disabled" : ""} ${pdPredictGated(q, a) ? "hidden" : ""}>${a ? "Continue →" : "Check answer"}</button>
       </div>
     </section>`;
   } else if (drill && drill.done) {
@@ -1739,13 +1941,13 @@ function topicPage(topicId) {
       <div class="stat">
         <label>Handbook Reference</label>
         <strong>Ch ${String(meta.chapter).padStart(2, "0")}</strong>
-        <small><a href="#concepts/ch${meta.chapter}" style="color:var(--green);font-weight:600">Open full chapter &amp; tables →</a></small>
+        <small><a href="#concepts/ch${meta.chapter}" style="color:var(--green-fg);font-weight:600">Open full chapter &amp; tables →</a></small>
       </div>
     </div>
 
     ${
       !drill
-        ? `<section class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:#edf4e8">
+        ? `<section class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:var(--green-soft)">
             <div>
               <div class="eyebrow">PROVE YOUR MASTERY</div>
               <h3 style="margin:6px 0">Practice ${escapeHtml(meta.name)} Questions</h3>
@@ -1985,13 +2187,30 @@ function progress() {
 
   return `<div class="heading">
     <div>
-      <div class="eyebrow">SAVANTH’S PYTHON PROFILE &amp; PERFORMANCE ANALYTICS</div>
+      <div class="eyebrow">${userName() ? `${escapeHtml(userName().toUpperCase())}’S PROFILE` : "YOUR PROFILE"}</div>
       <h1>Your progress, visualized.</h1>
-      <p class="sub">Track your session accuracy graph, 50-question difficulty ratio, 50-code ladder progress, and topic-by-topic mastery.</p>
     </div>
     <span class="pill">↗ ${levels[l]}</span>
   </div>
 
+  <form class="name-card" id="name-form">
+    <span class="avatar avatar-lg" aria-hidden="true">${escapeHtml(initialsOf(userName()))}</span>
+    <div class="name-field">
+      <label for="name-input">Display name</label>
+      <input id="name-input" type="text" maxlength="${MAX_NAME}" value="${escapeHtml(userName())}" autocomplete="given-name" placeholder="Your name" />
+    </div>
+    <button class="secondary" type="submit" id="name-save">Save name</button>
+  </form>
+
+  ${
+    !hasAnyProgress()
+      ? firstRunCard({
+          title: "Nothing to chart yet",
+          body: "Your accuracy, mastered questions and weak topics appear here after your first session.",
+          cta: "Do your first session →",
+          ctaId: "start-first",
+        })
+      : `
   <div class="stats">
     <div class="stat">
       <label>◎ Average Accuracy</label>
@@ -2012,39 +2231,10 @@ function progress() {
 
   ${renderRatioWidget(l)}
 
+  ${pdXpCardHtml()}
+  ${pdAnalyticsHtml()}
   <div class="analytics-grid">
-    <div class="chart-card">
-      <div class="eyebrow">PERFORMANCE GRAPH · SESSION ACCURACY TREND</div>
-      <h3 style="margin:6px 0 4px">Daily Quiz Accuracy (%)</h3>
-      <p class="muted" style="margin:0">Dashed line shows the 70% threshold required to unlock daily coding challenges.</p>
-      ${
-        recentSessions.length
-          ? `<div class="vchart-wrap">
-              <div class="vchart-threshold"><span>70% pass cutoff</span></div>
-              ${recentSessions
-                .map((r) => {
-                  const pct = Math.round((r.score / r.total) * 100);
-                  const heightPx = Math.max(6, Math.round((pct / 100) * 138));
-                  const shortDate = r.date.slice(5);
-                  const vbarClass =
-                    pct < 40
-                      ? "perf-red"
-                      : pct < 65
-                        ? "perf-orange"
-                        : pct < 80
-                          ? "perf-yellow"
-                          : "perf-green";
-                  return `<div class="vbar-col" title="${r.date}: ${r.score}/${r.total} (${pct}%)">
-                    <span class="vbar-val">${pct}%</span>
-                    <div class="vbar-fill ${vbarClass}" style="height:${heightPx}px"></div>
-                    <span class="vbar-label">${shortDate}</span>
-                  </div>`;
-                })
-                .join("")}
-            </div>`
-          : `<div class="empty" style="padding:36px 16px">Complete your first practice session or topic drill to see your accuracy bar graph here.</div>`
-      }
-    </div>
+    ${pdHeatmapHtml()}
 
     <div class="chart-card">
       <div class="eyebrow">QUESTION BANK &amp; LADDER BARS</div>
@@ -2137,7 +2327,8 @@ function progress() {
           </div>`
         : ""
     }
-  </section>
+  </section>`
+  }
 
   <section class="chart-card" style="margin:22px 0">
     <div class="eyebrow">TOPIC-BY-TOPIC PERFORMANCE BARS</div>
@@ -2205,8 +2396,9 @@ function progress() {
 
 function path() {
   const l = level();
-  return `<div class="eyebrow">UNDERSTAND → APPLY → BUILD</div>
-  <h1>Adaptive Difficulty &amp; Ratio Progression</h1>
+  return `${pdJourneyHtml()}
+  <div class="eyebrow" style="margin-top:34px">UNDERSTAND → APPLY → BUILD</div>
+  <h2 style="margin-top:8px">Adaptive difficulty tiers</h2>
   <p class="sub">Every correct question is retired so you never repeat it. Reaching <strong>50 correct questions</strong> (or 3 qualifying sessions) advances your difficulty tier and shifts the Easy : Medium : Hard ratio.</p>
   ${DIFFICULTY_TIERS.map(
     (t, i) => `<div class="panel level-card ${i === l ? "current" : ""}">
@@ -2225,6 +2417,7 @@ function render() {
   if (
     location.hash &&
     !location.hash.startsWith("#sync=") &&
+    !location.hash.startsWith("#syncz=") &&
     !location.hash.startsWith("#import=")
   ) {
     state.lastRoute = location.hash;
@@ -2279,17 +2472,60 @@ function render() {
                 : dashboard();
   bind();
   bindConcepts();
+  applyProfileUi();
+  if (typeof afterRender === "function") afterRender(page);
+}
+
+// Mark one option as selected WITHOUT re-rendering the page.
+// Why: render() rebuilds all of #app with innerHTML. When that happened on every
+// option click, the "Check answer" button was destroyed and recreated. A click that
+// started on the old button (or a tap that landed while the page re-rendered) then
+// went nowhere, so the user had to click twice. Updating the existing nodes keeps the
+// same button element, so its enabled state and click handler always change together.
+function selectOptionInPlace(attr, index, value, checkId) {
+  selected = value;
+  document.querySelectorAll(`[${attr}]`).forEach((btn) => {
+    const isSel = Number(btn.getAttribute(attr)) === index;
+    btn.classList.toggle("selected", isSel);
+    btn.setAttribute("aria-pressed", String(isSel));
+  });
+  const check = document.getElementById(checkId);
+  if (check) check.disabled = false;
+}
+
+// After checking, move focus to the Continue button and make sure it's fully on screen
+// (html has scroll-padding-bottom, so "nearest" stops above the Netlify badge).
+// Focus also means a plain Enter press continues, for keyboard users.
+function revealNextButton(id) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.focus({ preventScroll: true });
+  btn.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 function bind() {
   document.querySelector("#start")?.addEventListener("click", start);
+  // First-run calls to action and inline "practise today" links all start a session.
+  document.querySelector("#start-first")?.addEventListener("click", start);
+  document.querySelectorAll("[data-start]").forEach((el) => el.addEventListener("click", start));
+  // Profile: change display name
+  document.querySelector("#name-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.querySelector("#name-input");
+    if (setUserName(input.value)) {
+      toast("Name saved");
+      render();
+    } else {
+      toast("Please enter a name");
+      input.focus();
+    }
+  });
   document.querySelectorAll("[data-option]").forEach(
     (el) =>
       (el.onclick = () => {
         const s = state.session;
-        selected =
-          s.questions[s.answers.length].options[Number(el.dataset.option)];
-        render();
+        const i = Number(el.dataset.option);
+        selectOptionInPlace("data-option", i, s.questions[s.answers.length].options[i], "check");
       }),
   );
   document.querySelector("#quiz-hint")?.addEventListener("click", () => {
@@ -2299,24 +2535,21 @@ function bind() {
     const q = s.questions[s.answers.length];
     if (q) {
       state.session.hintsUsedMap[q.id] = true;
-      state.hintUsedQuestions ??= [];
-      if (!state.hintUsedQuestions.includes(q.id)) {
-        state.hintUsedQuestions.push(q.id);
-      }
-      state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
     }
     save();
     render();
   });
   document.querySelector("#check")?.addEventListener("click", () => {
+    if (selected === null) return;
     const s = state.session,
       q = s.questions[s.answers.length],
       isCorrect = selected === q.answer;
     const usedHintThisTurn = Boolean(s.hintShown || s.hintsUsedMap?.[q.id]);
-    const wasRepeatQuestion = (state.hintUsedQuestions || []).includes(q.id);
+    const wasRepeatQuestion = Boolean(s.repeatQuestionIds && s.repeatQuestionIds.includes(q.id));
 
     s.answers.push({
       choice: selected,
+      prediction: pdTakePrediction(q), // text typed in "Predict first" mode, if used
       correct: isCorrect,
       topic: q.topic,
       usedHint: usedHintThisTurn,
@@ -2334,11 +2567,11 @@ function bind() {
       } else {
         state.currentStreak = (state.currentStreak || 0) + 1;
         state.bestAnswerStreak = Math.max(state.bestAnswerStreak || 0, state.currentStreak);
-        recordMasteredMcq(q);
         if (wasRepeatQuestion) {
           state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
           toast("🌟 Repeat solved independently! Question is now mastered.");
         }
+        recordMasteredMcq(q);
       }
     } else {
       state.currentStreak = 0;
@@ -2350,10 +2583,14 @@ function bind() {
       }
     }
     recordTopicAttempt(q.topic, isCorrect, q.chapter);
+    // XP, activity heatmap, answer log and sound (enhance.js). The prediction (if any) is kept for feedback.
+    if (typeof pdOnAnswer === "function") pdOnAnswer(q, isCorrect, "daily");
+    pdFreshFeedback = true;
     s.feedback = true;
     selected = null;
     save();
     render();
+    revealNextButton("next");
   });
   document.querySelector("#next")?.addEventListener("click", () => {
     const s = state.session;
@@ -2383,9 +2620,8 @@ function bind() {
     (el) =>
       (el.onclick = () => {
         const d = state.topicDrill;
-        selected =
-          d.questions[d.answers.length].options[Number(el.dataset.drillOption)];
-        render();
+        const i = Number(el.dataset.drillOption);
+        selectOptionInPlace("data-drill-option", i, d.questions[d.answers.length].options[i], "drill-check");
       }),
   );
   document.querySelector("#drill-hint")?.addEventListener("click", () => {
@@ -2396,11 +2632,6 @@ function bind() {
       const q = d.questions[d.answers.length];
       if (q) {
         d.hintsUsedMap[q.id] = true;
-        state.hintUsedQuestions ??= [];
-        if (!state.hintUsedQuestions.includes(q.id)) {
-          state.hintUsedQuestions.push(q.id);
-        }
-        state.masteredMcqs = (state.masteredMcqs || []).filter((id) => id !== q.id);
       }
       save();
       render();
@@ -2408,14 +2639,15 @@ function bind() {
   });
   document.querySelector("#drill-check")?.addEventListener("click", () => {
     const d = state.topicDrill;
-    if (!d) return;
+    if (!d || selected === null) return;
     const q = d.questions[d.answers.length];
     const isCorrect = selected === q.answer;
     const usedHintThisTurn = Boolean(d.hintShown || d.hintsUsedMap?.[q.id]);
-    const wasRepeatQuestion = (state.hintUsedQuestions || []).includes(q.id);
+    const wasRepeatQuestion = Boolean(d.repeatQuestionIds && d.repeatQuestionIds.includes(q.id));
 
     d.answers.push({
       choice: selected,
+      prediction: pdTakePrediction(q), // text typed in "Predict first" mode, if used
       correct: isCorrect,
       usedHint: usedHintThisTurn,
       wasRepeat: wasRepeatQuestion,
@@ -2432,11 +2664,11 @@ function bind() {
       } else {
         state.currentStreak = (state.currentStreak || 0) + 1;
         state.bestAnswerStreak = Math.max(state.bestAnswerStreak || 0, state.currentStreak);
-        recordMasteredMcq(q);
         if (wasRepeatQuestion) {
           state.hintUsedQuestions = (state.hintUsedQuestions || []).filter((id) => id !== q.id);
           toast("🌟 Repeat solved independently! Recovery updated.");
         }
+        recordMasteredMcq(q);
       }
     } else {
       state.currentStreak = 0;
@@ -2448,10 +2680,13 @@ function bind() {
       }
     }
     recordTopicAttempt(d.topicName, isCorrect, d.chapter);
+    if (typeof pdOnAnswer === "function") pdOnAnswer(q, isCorrect, "drill");
+    pdFreshFeedback = true;
     d.feedback = true;
     selected = null;
     save();
     render();
+    revealNextButton("drill-next");
   });
   document.querySelector("#drill-next")?.addEventListener("click", () => {
     const d = state.topicDrill;
@@ -2538,6 +2773,7 @@ function bind() {
         if (!state.ladder.passed.includes(step)) {
           state.ladder.passed.push(step);
           recordTopicAttempt(problem.topic, true);
+          if (typeof pdOnCodePass === "function") pdOnCodePass("ladder", problem.level ?? 0);
         }
         if (!state.ladder.completed.includes(step)) {
           state.ladder.completed.push(step);
@@ -2598,14 +2834,8 @@ function bind() {
     s.doneChallenges ??= [...s.passed];
     s.codeHints ??= {};
     const id = s.challengeIds.find((i) => !s.doneChallenges.includes(i));
+    if (!id) return;
     s.codeHints[id] = (s.codeHints[id] || 0) + 1;
-    const c = challenges[id];
-    const cid = c.id || id;
-    state.hintUsedCodes ??= [];
-    if (!state.hintUsedCodes.includes(cid)) {
-      state.hintUsedCodes.push(cid);
-    }
-    state.masteredCodes = (state.masteredCodes || []).filter((x) => x !== cid);
     save();
     render();
   });
@@ -2654,7 +2884,10 @@ function bind() {
 
   document.querySelector("#run")?.addEventListener("click", run);
 
-  // Sync & Backup Modal Bindings
+  // Sync & Backup Modal Bindings. These elements live outside #app, so bind them once:
+  // binding on every render stacked duplicate listeners (repeated downloads/toasts).
+  if (!bind.syncBound) {
+  bind.syncBound = true;
   const syncModal = document.querySelector("#sync-modal-overlay");
   const openSync = () => {
     if (syncModal) syncModal.style.display = "flex";
@@ -2672,8 +2905,14 @@ function bind() {
 
   // Copy 1-Click Sync Link
   document.querySelector("#btn-copy-sync-link")?.addEventListener("click", async () => {
-    const payload = stateToBase64(state);
-    const link = `${window.location.origin}${window.location.pathname}#sync=${payload}`;
+    // Compressed link (#syncz=) where the browser supports CompressionStream: about 8-10x
+    // shorter, so it still fits in chat apps. Older browsers fall back to the plain #sync= link.
+    let link;
+    try {
+      link = `${window.location.origin}${window.location.pathname}#syncz=${await pdCompressState(state)}`;
+    } catch (e) {
+      link = `${window.location.origin}${window.location.pathname}#sync=${stateToBase64(state)}`;
+    }
     try {
       await navigator.clipboard.writeText(link);
       const pill = document.querySelector("#sync-link-copied");
@@ -2731,7 +2970,7 @@ function bind() {
       return;
     }
     if (data && typeof data === "object") {
-      state = migrateState(data);
+      adoptImportedState(data);
       save();
       closeSync();
       toast("🎉 Progress restored successfully!");
@@ -2749,7 +2988,7 @@ function bind() {
     reader.onload = (event) => {
       try {
         const data = JSON.parse(event.target.result);
-        state = migrateState(data);
+        adoptImportedState(data);
         save();
         closeSync();
         toast("🎉 Progress restored from file successfully!");
@@ -2760,6 +2999,7 @@ function bind() {
     };
     reader.readAsText(file);
   });
+  }
 
   // Interactive MCQ Live Python Sandbox Bindings
   document.querySelector("#toggle-mcq-sandbox")?.addEventListener("click", (e) => {
@@ -2819,11 +3059,20 @@ function bind() {
     const code = document.querySelector("#mcq-sandbox-code")?.value ?? mcqSandboxDraft[qid] ?? q?.code ?? "";
     mcqSandboxDraft[qid] = code;
     mcqSandboxBusy = true;
-    render();
+    const runBtn = e.currentTarget;
+    const outEl = runBtn.closest(".sandbox-box")?.querySelector(".sandbox-output");
+    runBtn.disabled = true;
+    runBtn.textContent = "Running…";
+    if (outEl) outEl.textContent = "Running Python 3 in browser…";
     const res = await executeRawPython(code);
     mcqSandboxBusy = false;
     mcqSandboxOutput[qid] = res.error ? `✗ ${res.error}` : res.stdout || "(No output printed)";
-    render();
+    // Only touch the DOM if this sandbox is still on screen (user may have moved on).
+    if (outEl && outEl.isConnected) {
+      outEl.textContent = mcqSandboxOutput[qid];
+      runBtn.disabled = false;
+      runBtn.textContent = "▷ Run Output (⌘↵)";
+    }
   });
 
   // 250-Question Bank Explorer Bindings
@@ -2901,6 +3150,12 @@ function bind() {
   });
 }
 
+// The worker below is JS source inside a template literal, and the Python it runs is a
+// second template literal nested inside that. Every backslash escape is therefore
+// unescaped twice ("\\n" -> "\n" -> a real newline), which put a raw line break
+// inside a Python string and caused "SyntaxError: unterminated string literal".
+// Rule for this block: never write backslash escapes in the embedded Python.
+// Use chr(10) for a newline (chr(9) for a tab) instead.
 const WORKER_SOURCE = `
 importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
 let pyodideReadyPromise = null;
@@ -2913,13 +3168,236 @@ async function getPyodide() {
   return pyodideReadyPromise;
 }
 self.onmessage = async (event) => {
-  const { source, name, tests } = event.data;
+  const { __id, __type, source, name, tests } = event.data;
+  // "warm" = just download and start Python in the background, no code to run.
+  if (__type === "warm") {
+    try {
+      await getPyodide();
+      self.postMessage({ __type: "ready" });
+    } catch (err) {
+      pyodideReadyPromise = null;
+      self.postMessage({ __type: "loaderror", error: String(err && err.message ? err.message : err) });
+    }
+    return;
+  }
   try {
     const pyodide = await getPyodide();
+    self.postMessage({ __type: "ready" });
     const payload = JSON.stringify({ source, name, tests });
     pyodide.globals.set("__payload_json", payload);
     const rawResult = await pyodide.runPythonAsync(\`
-import json, os, sys, io
+import ast, json, os, sys, io
+
+STRICT_STR_FUNCS = ("clean_spaces", "caesar_encrypt", "mask_card", "rle_encode", "decode_string", "reverse_text")
+
+def __norm_str(s, func_name=""):
+    s = s.strip()
+    if func_name in STRICT_STR_FUNCS:
+        return s
+    s = s.lower().rstrip(".!?").strip()
+    for p in (",", ":", ";", "-"):
+        s = p.join(seg.strip() for seg in s.split(p))
+    return " ".join(s.split())
+
+def __is_equiv(a, b, func_name=""):
+    if a == b and (type(a) is type(b) or (isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool))):
+        return True
+    if isinstance(a, bool) or isinstance(b, bool):
+        if isinstance(a, str) and isinstance(b, bool):
+            return a.strip().lower() == str(b).lower()
+        return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(float(a) - float(b)) <= 1e-4
+    if isinstance(a, str) and isinstance(b, (int, float)):
+        try:
+            return abs(float(a.strip()) - float(b)) <= 1e-4
+        except Exception:
+            return False
+    if isinstance(a, str) and isinstance(b, str):
+        return __norm_str(a, func_name) == __norm_str(b, func_name)
+    if isinstance(b, list) and not isinstance(a, (str, bytes, dict)) and hasattr(a, "__iter__"):
+        a_list = list(a)
+        if len(a_list) != len(b):
+            return False
+        if all(__is_equiv(x, y, func_name) for x, y in zip(a_list, b)):
+            return True
+        if func_name == "anagram_groups":
+            try:
+                na = sorted(sorted(str(x) for x in g) for g in a_list)
+                nb = sorted(sorted(str(x) for x in g) for g in b)
+                return na == nb
+            except Exception:
+                return False
+        return False
+    if isinstance(a, dict) and isinstance(b, dict):
+        if len(a) != len(b):
+            return False
+        b_map = {str(k).strip(): v for k, v in b.items()}
+        for k, v in a.items():
+            sk = str(k).strip()
+            if sk not in b_map or not __is_equiv(v, b_map[sk], func_name):
+                return False
+        return True
+    return False
+
+def __analyze_ast(source, func_name, results):
+    tips = []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        tips.append(f"Syntax error on line {exc.lineno}: check for missing colons (:), unmatched brackets, or indentation.")
+        return tips
+    except Exception:
+        return tips
+
+    builtins_used = set()
+    has_return_val = False
+    early_loop_return = False
+    mutating_iter = False
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id in ("sum", "list", "dict", "set", "str", "max", "min", "len"):
+                    builtins_used.add(t.id)
+        if isinstance(node, ast.Return) and node.value is not None:
+            has_return_val = True
+        if isinstance(node, (ast.For, ast.While)):
+            iter_name = node.iter.id if isinstance(node, ast.For) and isinstance(node.iter, ast.Name) else None
+            for stmt in node.body:
+                if isinstance(stmt, ast.Return):
+                    early_loop_return = True
+                elif isinstance(stmt, ast.If):
+                    if any(isinstance(s, ast.Return) for s in stmt.body) and any(isinstance(s, ast.Return) for s in stmt.orelse):
+                        early_loop_return = True
+            if iter_name:
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and isinstance(sub.func.value, ast.Name) and sub.func.value.id == iter_name and sub.func.attr in ("remove", "pop", "clear"):
+                        mutating_iter = True
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "range":
+            if len(node.args) == 2 and isinstance(node.args[0], ast.Constant) and node.args[0].value == 1 and isinstance(node.args[1], ast.Name):
+                vname = node.args[1].id
+                tips.append(f"Off-by-one watch: range(1, {vname}) stops at {vname} - 1. Use range(1, {vname} + 1) if {vname} should be included.")
+
+    if not has_return_val:
+        tips.append("Missing return value: your function never returns a result (so Python returns None by default).")
+    elif any(r.get("actual") == "None" and r.get("expected") is not None for r in results):
+        tips.append("A code path returned None: check if an if/elif branch finishes without hitting a return statement.")
+
+    if early_loop_return:
+        tips.append("Early return inside loop: you have a return inside your loop that exits on the very first iteration before checking all items.")
+
+    if mutating_iter:
+        tips.append("Mutating a list while looping over it skips elements! Loop over a copy (items[:]) or build a new list instead.")
+
+    if builtins_used:
+        names = ", ".join(sorted(builtins_used))
+        tips.append(f"Shadowed built-in: naming a variable ({names}) overwrites Python built-in function of the same name.")
+
+    passed_cnt = sum(1 for r in results if r.get("pass"))
+    if 0 < passed_cnt < len(results):
+        failed_first = next((r for r in results if not r.get("pass")), None)
+        f_args = failed_first.get("args") if failed_first else None
+        tips.append(f"Passed {passed_cnt}/{len(results)} tests! Main logic works, but failed on input {repr(f_args)} — check edge cases (empty inputs, duplicates, 0, or negatives).")
+
+    return tips[:3]
+
+def __trace_code(source, func_name=None, first_args=None):
+    lines = source.splitlines()
+    raw_events = []
+    trace_buf = io.StringIO()
+
+    def snap_locals(loc):
+        out = {}
+        id_to_name = {}
+        for k, v in loc.items():
+            if k.startswith("__") or callable(v) or type(v).__name__ == "module":
+                continue
+            try:
+                r = repr(v)
+            except Exception:
+                r = "<value>"
+            if len(r) > 60:
+                r = r[:57] + "..."
+            vid = id(v)
+            alias = None
+            if isinstance(v, (list, dict, set)) and vid in id_to_name:
+                alias = id_to_name[vid]
+            else:
+                id_to_name[vid] = k
+            out[k] = {"repr": r, "type": type(v).__name__, "alias": alias}
+        return out
+
+    def tracer(frame, event, arg):
+        if frame.f_code.co_filename != "<string>":
+            return tracer
+        if event in ("line", "return") and len(raw_events) < 45:
+            raw_events.append((event, frame.f_lineno, snap_locals(frame.f_locals), repr(arg) if event == "return" else None, trace_buf.getvalue()))
+        return tracer
+
+    env = {}
+    old_out = sys.stdout
+    sys.stdout = trace_buf
+    try:
+        if func_name and first_args is not None:
+            exec(source, env)
+            fn = env.get(func_name)
+            if callable(fn):
+                call_args = json.loads(json.dumps(first_args))
+                sys.settrace(tracer)
+                try:
+                    fn(*call_args)
+                finally:
+                    sys.settrace(None)
+        else:
+            sys.settrace(tracer)
+            try:
+                exec(source, env)
+            finally:
+                sys.settrace(None)
+    except Exception:
+        sys.settrace(None)
+    finally:
+        sys.stdout = old_out
+
+    steps = []
+    for i in range(len(raw_events)):
+        ev, lineno, loc_before, _, out_before = raw_events[i]
+        if ev == "return":
+            continue
+        loc_after = raw_events[i + 1][2] if i + 1 < len(raw_events) else loc_before
+        out_after = raw_events[i + 1][4] if i + 1 < len(raw_events) else trace_buf.getvalue()
+        ret_val = raw_events[i + 1][3] if (i + 1 < len(raw_events) and raw_events[i + 1][0] == "return") else None
+        code_line = lines[lineno - 1].strip() if 0 < lineno <= len(lines) else ""
+        if not code_line or code_line.startswith("#") or code_line.startswith("def "):
+            continue
+        changes = []
+        for k, info in loc_after.items():
+            prev = loc_before.get(k)
+            val_repr = info["repr"]
+            val_type = info["type"]
+            val_alias = info["alias"]
+            if not prev or prev["repr"] != val_repr or prev.get("alias") != val_alias:
+                note = f"{k} = {val_repr}"
+                if val_alias:
+                    note += f" (same {val_type} reference as {val_alias}!)"
+                changes.append(note)
+        if out_after != out_before:
+            new_out = out_after[len(out_before):].strip()
+            if new_out:
+                changes.append(f"stdout → {repr(new_out)}")
+        if ret_val is not None and ret_val != "None":
+            changes.append(f"return → {ret_val}")
+        steps.append({
+            "step": len(steps) + 1,
+            "line": lineno,
+            "code": code_line,
+            "summary": ", ".join(changes) if changes else "condition / step evaluated",
+            "locals": loc_after
+        })
+        if len(steps) >= 25:
+            break
+    return steps
 
 def __run_suite():
     data = json.loads(__payload_json)
@@ -2942,23 +3420,26 @@ def __run_suite():
         env = {}
         try:
             exec(source, env)
-            return json.dumps({"stdout": buf.getvalue().rstrip("\\n")})
+            out_str = buf.getvalue().rstrip(chr(10))
         except Exception as exc:
             out_so_far = buf.getvalue()
             err_msg = f"{type(exc).__name__}: {exc}"
-            return json.dumps({"error": (out_so_far + "\\n" + err_msg).strip() if out_so_far else err_msg})
+            sys.stdout = old_out
+            sys.stderr = old_err
+            return json.dumps({"error": (out_so_far.rstrip() + chr(10) + err_msg) if out_so_far else err_msg, "trace": __trace_code(source)})
         finally:
             sys.stdout = old_out
             sys.stderr = old_err
+        return json.dumps({"stdout": out_str, "trace": __trace_code(source)})
 
     env = {}
     try:
         exec(source, env)
     except Exception as exc:
-        return json.dumps({"error": f"{type(exc).__name__}: {exc}"})
+        return json.dumps({"error": f"{type(exc).__name__}: {exc}", "astTips": __analyze_ast(source, func_name, [])})
 
     if func_name not in env or not callable(env[func_name]):
-        return json.dumps({"error": f"Function '{func_name}' was not found or is not callable. Check your function name and indentation."})
+        return json.dumps({"error": f"Function '{func_name}' was not found or is not callable. Check your function name and indentation.", "astTips": __analyze_ast(source, func_name, [])})
 
     fn = env[func_name]
     results = []
@@ -2971,18 +3452,38 @@ def __run_suite():
                     pass
         try:
             call_args = json.loads(json.dumps(args))
-            actual = fn(*call_args)
-            passed = (actual == expected) and (type(actual) is type(expected) or (isinstance(actual, (int, float)) and isinstance(expected, (int, float)) and not isinstance(actual, bool) and not isinstance(expected, bool)))
-            results.append({"pass": bool(passed), "expected": expected, "actual": repr(actual)})
+            call_buf = io.StringIO()
+            old_out = sys.stdout
+            sys.stdout = call_buf
+            try:
+                actual = fn(*call_args)
+            finally:
+                sys.stdout = old_out
+            if actual is None and expected is not None:
+                printed = call_buf.getvalue().rstrip(chr(10))
+                if printed:
+                    if isinstance(expected, str):
+                        actual = printed
+                    else:
+                        try:
+                            actual = ast.literal_eval(printed.strip())
+                        except Exception:
+                            actual = printed
+            passed = __is_equiv(actual, expected, func_name or "")
+            results.append({"pass": bool(passed), "args": args, "expected": expected, "actual": repr(actual)})
         except Exception as exc:
-            results.append({"pass": False, "expected": expected, "actual": None, "error": f"{type(exc).__name__}: {exc}"})
-    return json.dumps({"results": results})
+            results.append({"pass": False, "args": args, "expected": expected, "actual": None, "error": f"{type(exc).__name__}: {exc}"})
+    first_Fail = next((r for r in results if not r.get("pass")), None)
+    trace_args = first_Fail["args"] if first_Fail else (tests[0][0] if tests else None)
+    trace_steps = __trace_code(source, func_name, trace_args)
+    ast_tips = __analyze_ast(source, func_name, results) if any(not r.get("pass") for r in results) else []
+    return json.dumps({"results": results, "trace": trace_steps, "traceArgs": trace_args, "astTips": ast_tips})
 
 __run_suite()
 \`);
-    self.postMessage(JSON.parse(rawResult));
+    self.postMessage({ ...JSON.parse(rawResult), __id });
   } catch (err) {
-    self.postMessage({ error: "Python runtime error: " + (err && err.message ? err.message : String(err)) });
+    self.postMessage({ __id, error: "Python runtime error: " + (err && err.message ? err.message : String(err)) });
   }
 };
 `;
@@ -2991,32 +3492,104 @@ function executeRawPython(source) {
   return executePython(source, { name: null, tests: [] });
 }
 
+// One long-lived worker, so Python loads once and can be preloaded in the background.
+const pyStatus = { ready: false, loading: false, error: false, loadStart: 0, activeRuns: 0 };
+let pyWorker = null,
+  pyWorkerUrl = null,
+  pyReqId = 0;
+const pyPending = new Map();
+
+function pyStatusChanged() {
+  if (typeof pdUpdatePyUi === "function") pdUpdatePyUi();
+}
+
+function pyEnsureWorker() {
+  if (pyWorker) return pyWorker;
+  pyWorkerUrl = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "application/javascript" }));
+  pyWorker = new Worker(pyWorkerUrl);
+  pyWorker.onmessage = (event) => {
+    const d = event.data || {};
+    if (d.__type === "ready") {
+      if (!pyStatus.ready) {
+        pyStatus.ready = true;
+        pyStatus.loading = false;
+        pyStatus.error = false;
+        pyStatusChanged();
+      }
+      return;
+    }
+    if (d.__type === "loaderror") {
+      pyStatus.loading = false;
+      pyStatus.error = true;
+      pyStatusChanged();
+      return;
+    }
+    const done = pyPending.get(d.__id);
+    if (done) {
+      pyPending.delete(d.__id);
+      done(d);
+    }
+  };
+  pyWorker.onerror = () => {
+    pyResetWorker("Python could not load. Check your connection and try again.");
+    pyStatus.error = true;
+    pyStatusChanged();
+  };
+  return pyWorker;
+}
+
+function pyResetWorker(reason) {
+  if (pyWorker) pyWorker.terminate();
+  if (pyWorkerUrl) URL.revokeObjectURL(pyWorkerUrl);
+  pyWorker = null;
+  pyWorkerUrl = null;
+  pyStatus.ready = false;
+  pyStatus.loading = false;
+  pyStatus.loadStart = 0;
+  pyPending.forEach((done) => done({ error: reason }));
+  pyPending.clear();
+}
+
+function pyMarkLoading() {
+  if (pyStatus.ready || pyStatus.loading) return;
+  pyStatus.loading = true;
+  pyStatus.error = false;
+  pyStatus.loadStart = performance.now();
+  pyStatusChanged();
+}
+
+function warmPython() {
+  if (pyStatus.ready || pyStatus.loading) return;
+  pyEnsureWorker();
+  pyMarkLoading();
+  pyWorker.postMessage({ __type: "warm" });
+}
+
 function executePython(source, challenge) {
   return new Promise((resolve) => {
-    const blobUrl = URL.createObjectURL(
-      new Blob([WORKER_SOURCE], { type: "application/javascript" }),
-    );
-    const runner = new Worker(blobUrl);
-    const timeout = setTimeout(
-      () =>
-        complete({
-          error:
-            "Execution took too long. Check for an infinite loop or retry after Python finishes downloading.",
-        }),
-      60000,
-    );
-    function complete(data) {
+    pyEnsureWorker();
+    pyMarkLoading();
+    const id = ++pyReqId;
+    pyStatus.activeRuns++;
+    pyStatusChanged();
+    const limit = pyStatus.ready ? 30000 : 90000;
+    const timeout = setTimeout(() => {
+      // Most likely an infinite loop: restart the worker (Python reloads on the next run).
+      pyResetWorker("Execution took too long. Check for an infinite loop, then run again.");
+    }, limit);
+    pyPending.set(id, (data) => {
       clearTimeout(timeout);
-      runner.terminate();
-      URL.revokeObjectURL(blobUrl);
-      resolve(data);
-    }
-    runner.onmessage = (event) => complete(event.data);
-    runner.onerror = () =>
-      complete({
-        error: "Python could not load. Check your connection and try again.",
-      });
-    runner.postMessage({
+      pyStatus.activeRuns = Math.max(0, pyStatus.activeRuns - 1);
+      pyStatusChanged();
+      const { __id, ...rest } = data;
+      window.pdExecStore ??= {};
+      const key = challenge?.name || "__raw__";
+      window.pdExecStore[key] = { source, challenge, data: rest, ts: Date.now() };
+      window.pdLastExec = window.pdExecStore[key];
+      resolve(rest);
+    });
+    pyWorker.postMessage({
+      __id: id,
       source,
       name: challenge.name,
       tests: challenge.tests,
@@ -3071,6 +3644,7 @@ async function run() {
   // Only credit as passed if the user has NOT revealed/skipped the solution
   if (passed && !session.passed.includes(id) && !session.skipped.includes(id)) {
     session.passed.push(id);
+    if (typeof pdOnCodePass === "function") pdOnCodePass("daily", challenge.level ?? 0);
     const cid = challenge.id || id;
     const hadHint = (session.codeHints[id] || 0) > 0;
     if (hadHint) {
@@ -3107,6 +3681,7 @@ document.querySelector("#export").onclick = () => {
   a.download = "python-daily-progress-" + day() + ".json";
   a.click();
   URL.revokeObjectURL(url);
+  toast("Progress saved to a backup file", "good");
 };
 
 document.querySelector("#date").textContent = new Intl.DateTimeFormat("en-IN", {
@@ -3119,7 +3694,13 @@ document.querySelector("#date").textContent = new Intl.DateTimeFormat("en-IN", {
 window.onhashchange = () => {
   if (checkUrlSyncImport()) return;
   selected = null;
-  render();
+  // Smooth cross-fade between sections where the browser supports View Transitions.
+  const go = () => {
+    render();
+    window.scrollTo(0, 0);
+  };
+  if (typeof pdTransition === "function") pdTransition(go);
+  else go();
 };
 
 // Global interactive keyboard shortcuts for MCQs and Code Editors
@@ -3160,6 +3741,12 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.key === "Enter") {
+    // If focus is on some other button or link (Hint, Copy, a nav link...), let Enter
+    // activate that element natively. Options are the exception: Enter on a focused
+    // option should check the answer once one is selected.
+    const t = e.target;
+    const onOption = t?.closest?.("[data-option],[data-drill-option]");
+    if (!onOption && t?.closest?.("button, a[href]")) return;
     const actionBtn =
       document.querySelector("#check") ||
       document.querySelector("#next") ||
@@ -3181,6 +3768,20 @@ window.addEventListener("keydown", (e) => {
       hintBtn.click();
     }
   }
+});
+
+// One <details class="info-tip"> open at a time; close on outside click or Escape.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details.info-tip[open]").forEach((d) => {
+    if (!d.contains(e.target)) d.removeAttribute("open");
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll("details.info-tip[open]").forEach((d) => {
+    d.removeAttribute("open");
+    d.querySelector("summary")?.focus();
+  });
 });
 
 function init() {
