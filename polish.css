@@ -2,6 +2,13 @@
    Loaded after style.css. Colours come from tokens so a future dark theme
    only needs to redefine the variables below. */
 
+/* Hide injected feedback drawer that covers bottom navigation */
+iframe#netlify-drawer,
+#netlify-feedback,
+netlify-drawer {
+  display: none !important;
+}
+
 :root {
   --c-easy: #33805a;
   --c-med: #d99b26;
@@ -2041,9 +2048,8 @@ textarea.hl-input::selection {
   }
   main {
     margin: 0;
-    padding: 0 16px;/* room for the tab bar (64px) + any foreign badge + home indicator */
-    
-    padding-bottom: calc(84px + var(--foreign-badge-h, 0px) + env(safe-area-inset-bottom, 0px));
+    padding: 0 16px;
+    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)) !important;
   }
   header {
     position: sticky;
@@ -2112,13 +2118,12 @@ textarea.hl-input::selection {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--foreign-badge-h, 0px);
+    bottom: 0;
     z-index: 60;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--card) 94%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--card);
     border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25);
   }
   .tabbar a {
     display: flex;
