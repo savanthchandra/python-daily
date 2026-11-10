@@ -1945,25 +1945,14 @@ function topicPage(topicId) {
       </div>
     </div>
 
-    ${
-      !drill
-        ? `<section class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:var(--green-soft)">
-            <div>
-              <div class="eyebrow">PROVE YOUR MASTERY</div>
-              <h3 style="margin:6px 0">Practice ${escapeHtml(meta.name)} Questions</h3>
-              <p class="muted" style="margin:0;max-width:560px">Answer topic-specific questions correctly to turn this topic from <strong>Weak</strong> to <strong>Good / Mastered</strong> and retire those questions from your pool.</p>
-            </div>
-            <button class="primary" id="start-topic-drill" data-topic="${meta.id}">🎯 Start 5-Question Topic Drill →</button>
-          </section>`
-        : drillHtml
-    }
+    ${drill ? drillHtml : ""}
 
     ${
       lesson
         ? `<section class="panel lesson-block">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
               <div>
-                <div class="eyebrow">CONCEPT SUMMARY · CHAPTER ${lesson.chapter}</div>
+                <div class="eyebrow">STEP 1 · REVIEW CONCEPTS &amp; RULES · CHAPTER ${lesson.chapter}</div>
                 <h2 style="margin:6px 0 0">${escapeHtml(lesson.title)}</h2>
               </div>
               <a class="secondary" href="#concepts/ch${lesson.chapter}">Open full lesson &amp; all tables ↗</a>
@@ -1972,7 +1961,43 @@ function topicPage(topicId) {
               <span class="eyebrow">MENTAL MODEL</span>
               <p>${lesson.analogy}</p>
             </div>
+            ${
+              lesson.concepts && lesson.concepts.length
+                ? `<div class="concept-cards" style="margin-top:16px">${lesson.concepts
+                    .map(
+                      (c, idx) => `<div class="concept-card">
+                        <div class="concept-card-head">
+                          <span class="concept-num">0${idx + 1}</span>
+                          <h4>${c.title}</h4>
+                        </div>
+                        <p>${c.body}</p>
+                      </div>`,
+                    )
+                    .join("")}</div>`
+                : ""
+            }
+            ${
+              lesson.mistake || lesson.bestPractice
+                ? `<div class="pitfall-grid" style="margin-top:16px">
+                    ${lesson.mistake ? `<div class="pitfall"><strong>⚠ Common Pitfall to Avoid</strong><p>${escapeHtml(lesson.mistake)}</p></div>` : ""}
+                    ${lesson.bestPractice ? `<div class="best-practice"><strong>✓ Python Best Practice</strong><p>${escapeHtml(lesson.bestPractice)}</p></div>` : ""}
+                  </div>`
+                : ""
+            }
             ${renderTables((lesson.tables || []).slice(0, 1))}
+          </section>`
+        : ""
+    }
+
+    ${
+      !drill
+        ? `<section class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:var(--green-soft)">
+            <div>
+              <div class="eyebrow">STEP 2 · PROVE YOUR MASTERY</div>
+              <h3 style="margin:6px 0">Ready? Practice ${escapeHtml(meta.name)} Questions</h3>
+              <p class="muted" style="margin:0;max-width:560px">Now that you've reviewed the concepts above, answer 5 topic-specific questions to turn this topic from <strong>Weak</strong> to <strong>Good / Mastered</strong>.</p>
+            </div>
+            <button class="primary" id="start-topic-drill" data-topic="${meta.id}">🎯 Start 5-Question Topic Drill →</button>
           </section>`
         : ""
     }
@@ -2615,6 +2640,7 @@ function bind() {
     const topicId = e.currentTarget.dataset.topic;
     const meta = TOPIC_META.find((t) => t.id === topicId) || TOPIC_META[0];
     startTopicDrill(meta);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
   document.querySelectorAll("[data-drill-option]").forEach(
     (el) =>
