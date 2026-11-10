@@ -711,8 +711,8 @@ function pdResultHtml(s, r) {
         ${pdPrefs.mascot ? `<div class="result-pip">${pdPip(mood, 112)}</div>` : ""}
       </div>
       <div class="result-stats">
-        <div class="rs"><span class="rs-ic xp">${ic("sparkles")}</span><div><b>+<span data-count="${xp}">${xp}</span> XP</b><small><span class="tnum">${totalXp}</span> XP total</small></div></div>
-        <div class="rs"><span class="rs-ic flame">${ic("flame")}</span><div><b><span data-count="${st}">${st}</span>-day streak ${isToday ? '<span class="plus-one">+1</span>' : ""}</b><small>Come back tomorrow to keep it</small></div></div>
+        <div class="rs"><span class="rs-ic xp">${ic("sparkles")}</span><div><b>+<span data-count="${xp}">${xp}</span> XP</b><small><span class="tnum">${totalXp}</span> XP · ${typeof totalAttemptedCount === "function" ? totalAttemptedCount() : 0} attempted till now</small></div></div>
+        <div class="rs"><span class="rs-ic flame">${ic("flame")}</span><div><b><span data-count="${st}">${st}</span>-day streak ${isToday ? '<span class="plus-one">+1</span>' : ""}</b><small>${typeof streakGapInfo === "function" ? pdEsc(streakGapInfo().label) : "24h streak locked"}</small></div></div>
         <div class="rs"><span class="rs-ic code">${ic("code")}</span><div><b>${r.codes || 0} / ${s.challengeIds?.length || 0} code</b><small>${r.qualified ? "Challenges passed" : "Unlocks at 70%"}</small></div></div>
       </div>
       <div class="result-topics">
@@ -724,7 +724,10 @@ function pdResultHtml(s, r) {
           ${mistakes.length ? `<button class="secondary" id="pd-review-toggle" aria-expanded="${pdShowReview}">${ic("list-checks")} ${pdShowReview ? "Hide mistakes" : `Review mistakes (${mistakes.length})`}</button>` : ""}
           <button class="secondary" id="pd-share">${ic("share")} Share result</button>
         </div>
-        <a class="primary" href="#today">${ic("house")} Back to workspace</a>
+        <div class="action-group">
+          <a class="secondary" href="#today">${ic("house")} Back to workspace</a>
+          <button class="primary" type="button" data-start-new>Start another round (Unlimited) →</button>
+        </div>
       </div>
       ${
         pdShowReview && mistakes.length

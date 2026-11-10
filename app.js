@@ -99,6 +99,20 @@ function migrateState(loaded) {
   s.profile = s.profile && typeof s.profile === "object" ? s.profile : {};
   s.profile.name = typeof s.profile.name === "string" ? s.profile.name.trim().slice(0, 40) : "";
   s.updatedAt = typeof s.updatedAt === "number" ? s.updatedAt : Date.now();
+  s.streakCount =
+    typeof s.streakCount === "number"
+      ? s.streakCount
+      : typeof s.currentStreak === "number"
+        ? s.currentStreak
+        : 0;
+  s.lastStreakAt = typeof s.lastStreakAt === "number" ? s.lastStreakAt : 0;
+  if (!s.lastStreakAt && s.history.length > 0) {
+    const lastHist = s.history[s.history.length - 1];
+    if (lastHist.date === day()) {
+      s.lastStreakAt = s.updatedAt || Date.now();
+      if (!s.streakCount) s.streakCount = 1;
+    }
+  }
 
   s.handbook = s.handbook && typeof s.handbook === "object" ? s.handbook : {};
   s.handbook.reviewed = Array.isArray(s.handbook.reviewed) ? s.handbook.reviewed : [];
@@ -1063,8 +1077,13 @@ function dailyChallenges(l) {
     .map((item) => item.id);
 }
 
-function start() {
-  if (state.session && state.session.date === day()) {
+function start(forceNew = false) {
+  const isForce = forceNew === true;
+  if (
+    !isForce &&
+    state.session &&
+    state.session.date === day()
+  ) {
     location.hash = "practice";
     render();
     return;
@@ -1081,8 +1100,11 @@ function start() {
     return repeatCodes.has(c?.id || id);
   });
 
+  const roundsDoneToday = state.history.filter((x) => x.date === day()).length;
+
   state.session = {
     date: day(),
+    round: roundsDoneToday + 1,
     level: l,
     questions: qs,
     repeatQuestionIds,
@@ -1105,7 +1127,14 @@ function start() {
   render();
 }
 
-function streak() {
+function startNewRound() {
+  start(true);
+}
+
+const STREAK_GAP_MS = 24 * 60 * 60 * 1000;
+const STREAK_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+function calendarStreak() {
   const dates = new Set(state.history.map((x) => x.date));
   let d = new Date(day() + "T12:00:00Z"),
     n = 0;
@@ -1115,6 +1144,62 @@ function streak() {
     d.setUTCDate(d.getUTCDate() - 1);
   }
   return n;
+}
+
+function streak() {
+  const cal = calendarStreak();
+  if (state.lastStreakAt) {
+    const elapsed = Date.now() - state.lastStreakAt;
+    if (elapsed > STREAK_WINDOW_MS && cal === 0) return 0;
+    return Math.max(state.streakCount || 0, cal);
+  }
+  return cal;
+}
+
+function streakGapInfo() {
+  const count = streak();
+  if (!state.lastStreakAt && count === 0) {
+    return { count: 0, locked: false, label: "Complete 1 mandatory round per 24h" };
+  }
+  const lastAt = state.lastStreakAt || Date.now();
+  const elapsed = Math.max(0, Date.now() - lastAt);
+  if (elapsed < STREAK_GAP_MS) {
+    const rem = STREAK_GAP_MS - elapsed;
+    const hrs = Math.floor(rem / 3600000);
+    const mins = Math.max(1, Math.floor((rem % 3600000) / 60000));
+    return {
+      count,
+      locked: true,
+      label: `✓ 24h streak locked · Next +1 in ${hrs}h ${mins}m`,
+    };
+  }
+  if (elapsed <= STREAK_WINDOW_MS) {
+    const rem = STREAK_WINDOW_MS - elapsed;
+    const hrs = Math.max(1, Math.floor(rem / 3600000));
+    return {
+      count,
+      locked: false,
+      label: `⚡ 24h gap met! Finish 1 round within ${hrs}h for +1`,
+    };
+  }
+  return { count: 0, locked: false, label: "24h window expired · Practise today to restart" };
+}
+
+function totalAttemptedCount() {
+  const fromTopics = Object.values(state.topicStats || {}).reduce(
+    (sum, st) => sum + (st.total || 0),
+    0,
+  );
+  const fromHistory = (state.history || []).reduce(
+    (sum, h) => sum + (h.total || 0),
+    0,
+  );
+  const fromLog = Array.isArray(state.answerLog) ? state.answerLog.length : 0;
+  const inProg =
+    state.session && state.session.phase !== "done" && Array.isArray(state.session.answers)
+      ? state.session.answers.length
+      : 0;
+  return Math.max(fromTopics, fromHistory + inProg, fromLog);
 }
 
 // Compact difficulty-mix card: a ring for "progress to the next tier", a bar per
@@ -1158,17 +1243,20 @@ function dashboard() {
   const l = level(),
     tier = DIFFICULTY_TIERS[l] || DIFFICULTY_TIERS[0],
     s = state.session,
-    done = state.history.find((x) => x.date === day());
+    done = [...state.history].reverse().find((x) => x.date === day());
 
+  const roundsToday = state.history.filter((x) => x.date === day()).length;
+  const attemptedTotal = totalAttemptedCount();
+  const streakInfo = streakGapInfo();
   const weakEntries = Object.entries(state.topicStats || {}).filter(([, st]) => st.weak);
   const passed = state.ladder?.passed || [];
   const ladderDone = passed.length;
   const nextStep = Math.min(50, ladderDone + 1);
   const name = userName();
   const fresh = !hasAnyProgress();
-  const inProgress = s && s.date === day() && !done;
-  const answeredToday = done ? done.total : inProgress ? s.answers.length : 0;
-  const totalToday = done ? done.total : inProgress ? s.questions.length : tier.mcqsPerDay;
+  const inProgress = Boolean(s && s.date === day() && s.phase !== "done");
+  const answeredToday = inProgress ? s.answers.length : done ? done.total : 0;
+  const totalToday = inProgress ? s.questions.length : done ? done.total : tier.mcqsPerDay;
 
   // Ladder zones: #1-20 Easy, #21-38 Medium, #39-50 Hard
   const zones = [
@@ -1225,15 +1313,35 @@ function dashboard() {
 
   <div class="grid" style="margin-bottom:20px">
     <section class="hero">
-      <div class="eyebrow">${done ? "TODAY, COMPLETED" : "TODAY’S PRACTICE"}</div>
+      <div class="eyebrow">${
+        inProgress && done
+          ? `ROUND ${s.round || roundsToday + 1} IN PROGRESS · UNLIMITED PRACTICE`
+          : done
+            ? `MANDATORY DAILY COMPLETE ✓ · ${roundsToday} ROUND${roundsToday === 1 ? "" : "S"} DONE TODAY`
+            : "TODAY’S PRACTICE · MANDATORY DAILY (1 ROUND)"
+      }</div>
       <div class="decoration" aria-hidden="true">{ py }</div>
       ${pdHeroExtras(answeredToday, totalToday)}
-      <h2>${done ? "Another step forward." : "Think it through.\nThen write it out."}</h2>
+      <h2>${
+        inProgress && done
+          ? "Keep the momentum going."
+          : done
+            ? "Another step forward."
+            : "Think it through.\nThen write it out."
+      }</h2>
       <div class="tags">
         <span>${tier.mcqsPerDay} MCQs</span>
         <span>${tier.codesPerDay} coding challenge${tier.codesPerDay > 1 ? "s" : ""}</span>
+        <span>📊 ${attemptedTotal} attempted till now</span>
       </div>
-      <button id="start" class="primary">${done ? "View today’s results" : inProgress ? "Continue practice →" : "Start today’s practice →"}</button>
+      ${
+        done && !inProgress
+          ? `<div class="action-group" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <button id="start-new-round" class="primary">Start another round (Unlimited) →</button>
+              <button id="start" class="secondary" style="background:rgba(255,255,255,0.12);color:#e9f5e1;border-color:rgba(255,255,255,0.25)">View today’s results</button>
+            </div>`
+          : `<button id="start" class="primary">${inProgress ? `Continue practice (${answeredToday}/${totalToday}) →` : "Start today’s practice →"}</button>`
+      }
     </section>
     <section class="panel ladder-panel">
       <div class="mix-head">
@@ -1257,9 +1365,14 @@ function dashboard() {
         })
       : `<div class="stats">
     <div class="stat">
-      <label>Practice streak</label>
-      <strong class="tnum"><span data-count="${streak()}">${streak()}</span> <span style="font-size:14px">${streak() === 1 ? "day" : "days"}</span></strong>
-      <small>${streak() ? "Keep it going tomorrow" : `<button type="button" class="stat-link" data-start>Practise today to restart it →</button>`}</small>
+      <label>Practice streak (24h gap)</label>
+      <strong class="tnum"><span data-count="${streakInfo.count}">${streakInfo.count}</span> <span style="font-size:14px">${streakInfo.count === 1 ? "day" : "days"}</span></strong>
+      <small>${streakInfo.count ? escapeHtml(streakInfo.label) : `<button type="button" class="stat-link" data-start>Practise today to restart it →</button>`}</small>
+    </div>
+    <div class="stat">
+      <label>Attempted till now</label>
+      <strong class="tnum"><span data-count="${attemptedTotal}">${attemptedTotal}</span> <span style="font-size:14px">questions</span></strong>
+      <small>${state.history.length} round${state.history.length === 1 ? "" : "s"} completed · ${roundsToday} today</small>
     </div>
     <div class="stat">
       <label>Questions mastered</label>
@@ -1305,9 +1418,28 @@ function dashboard() {
 
 function finish() {
   const s = state.session;
-  if (state.history.some((x) => x.date === s.date)) return;
+  if (!s || s.phase === "done") return;
+  const now = Date.now();
+  const roundsTodayBefore = state.history.filter((x) => x.date === s.date).length;
+  // 24-hour gap streak enforcement:
+  if (!state.lastStreakAt) {
+    state.streakCount = Math.max(1, calendarStreak() + (roundsTodayBefore === 0 ? 1 : 0));
+    state.lastStreakAt = now;
+  } else {
+    const elapsed = now - state.lastStreakAt;
+    if (elapsed >= STREAK_GAP_MS && elapsed <= STREAK_WINDOW_MS) {
+      state.streakCount = (state.streakCount || calendarStreak() || 1) + 1;
+      state.lastStreakAt = now;
+    } else if (elapsed > STREAK_WINDOW_MS) {
+      state.streakCount = 1;
+      state.lastStreakAt = now;
+    }
+  }
+  state.currentStreak = state.streakCount;
   state.history.push({
     date: s.date,
+    round: roundsTodayBefore + 1,
+    completedAt: now,
     level: s.level,
     score: s.answers.filter((x) => x.correct).length,
     total: s.questions.length,
@@ -1447,7 +1579,15 @@ function quiz() {
 
 function result() {
   const s = state.session,
-    r = state.history.find((x) => x.date === s.date);
+    r =
+      [...state.history].reverse().find((x) => x.date === s.date) ||
+      state.history[state.history.length - 1] || {
+        date: s.date,
+        score: s.answers.filter((a) => a.correct).length,
+        total: s.questions.length,
+        qualified: s.qualified,
+        codes: s.passed.length,
+      };
   return pdResultHtml(s, r); // results screen lives in enhance.js
 }
 
@@ -2529,10 +2669,12 @@ function revealNextButton(id) {
 }
 
 function bind() {
-  document.querySelector("#start")?.addEventListener("click", start);
+  document.querySelector("#start")?.addEventListener("click", () => start(false));
+  document.querySelector("#start-new-round")?.addEventListener("click", startNewRound);
+  document.querySelectorAll("[data-start-new]").forEach((el) => el.addEventListener("click", startNewRound));
   // First-run calls to action and inline "practise today" links all start a session.
-  document.querySelector("#start-first")?.addEventListener("click", start);
-  document.querySelectorAll("[data-start]").forEach((el) => el.addEventListener("click", start));
+  document.querySelector("#start-first")?.addEventListener("click", () => start(false));
+  document.querySelectorAll("[data-start]").forEach((el) => el.addEventListener("click", () => start(false)));
   // Profile: change display name
   document.querySelector("#name-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
