@@ -2650,3 +2650,56 @@ textarea.hl-input::selection {
   margin-top: 5px;
   flex-shrink: 0;
 }
+
+/* ---------- Language switch (Python | C), added 2026-12-09 ---------- */
+.lang-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  margin: 18px 0 0;
+  border-radius: 99px;
+  background: var(--green-soft);
+  border: 1px solid var(--line);
+  align-self: flex-start;
+}
+.lang-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12.5px "Space Grotesk", sans-serif;
+  letter-spacing: 0.2px;
+  padding: 5px 14px;
+  border-radius: 99px;
+  cursor: pointer;
+  box-shadow: none;
+  min-height: 0;
+}
+.lang-switch button:hover {
+  color: var(--ink);
+}
+.lang-switch button.on {
+  background: var(--green);
+  color: #fff;
+  cursor: default;
+}
+.lang-switch button:focus-visible {
+  outline: 2px solid var(--green-fg);
+  outline-offset: 2px;
+}
+.lang-switch.m-only {
+  display: none;
+}
+@media (max-width: 767px) {
+  .lang-switch.m-only {
+    display: inline-flex;
+    margin: 0;
+  }
+  .lang-switch.m-only button {
+    padding: 4px 10px;
+  }
+}
+/* C mode: the logo is a single letter, so give it a square look. */
+:root[data-lang="c"] .logo .logo-txt {
+  letter-spacing: 0;
+  padding: 0 3px;
+}

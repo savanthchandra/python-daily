@@ -30,6 +30,8 @@
     <meta name="twitter:title" content="Python Daily · A daily Python practice habit" />
     <meta name="twitter:description" content="Ten minutes of Python a day. Predict the output, write the code, watch your skills grow." />
     <meta name="twitter:image" content="https://python-daily.netlify.app/og-image.png" />
+    <!-- Language (Python | C): decides which content, progress and compiler load. Must run first. -->
+    <script src="lang.js"></script>
     <!-- Apply the saved theme before any CSS paints, so dark mode never flashes light. -->
     <script>
       try {
@@ -51,8 +53,12 @@
     <a class="skip-link" href="#app">Skip to content</a>
     <aside>
       <a class="brand" href="#today">
-        <span class="logo">py<span>↗</span></span>Python Daily
+        <span class="logo"><span class="logo-txt">py</span><span>↗</span></span><span class="brand-name">Python Daily</span>
       </a>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang-to="python" aria-pressed="true">Python</button>
+        <button type="button" data-lang-to="c" aria-pressed="false">C</button>
+      </div>
       <div class="side-label">YOUR WORKSPACE</div>
       <nav aria-label="Main">
         <a href="#today" data-nav="today"><i data-ic="calendar-check"></i><span>Today’s practice</span></a>
@@ -82,8 +88,12 @@
       <header>
         <!-- Desktop: breadcrumb. Phones (<768px): compact header with logo + page title. -->
         <span id="breadcrumb">Workspace / Today’s practice</span>
-        <a class="m-brand" href="#today" aria-label="Python Daily home"><span class="logo">py<span>↗</span></span><span id="m-title">Today’s practice</span></a>
+        <a class="m-brand" href="#today" aria-label="Python Daily home"><span class="logo"><span class="logo-txt">py</span><span>↗</span></span><span id="m-title">Today’s practice</span></a>
         <div class="header-tools">
+          <div class="lang-switch m-only" role="group" aria-label="Language">
+            <button type="button" data-lang-to="python" aria-pressed="true">Py</button>
+            <button type="button" data-lang-to="c" aria-pressed="false">C</button>
+          </div>
           <span id="py-chip" class="py-chip idle" title="In-browser Python status"></span>
           <a href="#progress" id="m-xp" class="m-xp" aria-label="Your level">Lv 1</a>
           <button id="open-sync-btn" class="sync-pill-btn" title="Sync progress across devices or browsers"><i data-ic="refresh"></i><span class="btn-label"> Sync &amp; Backup</span></button>
@@ -163,14 +173,41 @@
       </div>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
+    <script>
+      // Language switch: brand, title and toggle state for the active language (see lang.js).
+      (function () {
+        if (PD_LANG === "c") {
+          document.title = "C Daily · A daily C practice habit";
+          document.querySelectorAll(".logo-txt").forEach((el) => (el.textContent = "C"));
+          document.querySelectorAll(".brand-name").forEach((el) => (el.textContent = "C Daily"));
+          document.getElementById("py-chip")?.setAttribute("title", "In-browser C compiler status");
+          document.querySelectorAll(".m-brand").forEach((el) => el.setAttribute("aria-label", "C Daily home"));
+        }
+        document.querySelectorAll("[data-lang-to]").forEach((b) => {
+          const on = b.dataset.langTo === PD_LANG;
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+          b.classList.toggle("on", on);
+          b.title = on ? "You're practising " + (on && PD_LANG === "c" ? "C" : "Python") : "Switch to " + (b.dataset.langTo === "c" ? "C" : "Python") + " (your progress is kept separately)";
+          b.addEventListener("click", () => {
+            if (!on) pdSwitchLang(b.dataset.langTo);
+          });
+        });
+      })();
+    </script>
     <script src="icons.js"></script>
     <script>
       // Swap <i data-ic="name"> placeholders in this static HTML for inline SVG icons.
       document.querySelectorAll("i[data-ic]").forEach((el) => (el.outerHTML = ic(el.dataset.ic)));
     </script>
     <script src="enhance.js"></script>
-    <script src="handbook.js"></script>
-    <script src="questions.js"></script>
+    <script>
+      // Load only the active language's handbook, questions and ladder (same global names).
+      document.write(
+        PD_LANG === "c"
+          ? '<script src="c/handbook.js"><\/script><script src="c/labs.js"><\/script><script src="c/questions.js"><\/script><script src="c/runner.js"><\/script>'
+          : '<script src="handbook.js"><\/script><script src="questions.js"><\/script>',
+      );
+    </script>
     <script src="concepts.js"></script>
     <script src="app.js"></script>
   </body>

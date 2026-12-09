@@ -5,7 +5,9 @@ const conceptHintsShown = {};
 const exerciseHintsShown = {};
 
 function sourceLink(lesson) {
-  return `<a href="handbook.pdf#page=${lesson.pages[0]}" target="_blank" rel="noopener">Handbook · Chapter ${lesson.chapter} · PDF pages ${lesson.pages[0]}–${lesson.pages[1]} ↗</a>`;
+  // The handbook PDF is not published with the site (it is not ours to redistribute), so this
+  // names the chapter and pages in your own copy instead of linking to a missing file.
+  return `<span title="Matching pages in your own copy of the ${PD_L.handbookName} PDF">📖 ${PD_L.handbookName} · Chapter ${lesson.chapter} · PDF pages ${lesson.pages[0]}–${lesson.pages[1]}</span>`;
 }
 
 function renderTables(tables = []) {
@@ -47,11 +49,13 @@ function conceptsPage(id) {
       : '<p>Chapter unavailable.</p><a href="#concepts">Back to concepts</a>';
   }
   const reviewed = state.handbook.reviewed.length;
-  return `<div class="heading"><div><div class="eyebrow">YOUR HANDBOOK, MADE CLEARER</div><h1>Understand it. Then use it.</h1><p class="sub">Structured deep-dives, comparison tables, worked traces, and runnable practice across all 13 chapters.</p></div><span class="pill">${reviewed} / 13 chapters reviewed</span></div>
-    <section class="concept-banner"><div><span class="eyebrow">READ → COMPARE TABLES → TRACE → TRY</span><h2>A handbook that actually feels readable.</h2><p>Every chapter breaks down the mental model, gives you side-by-side reference tables, walks through code line-by-line, and lets you test yourself with hints and runnable exercises.</p></div><div class="book-mark">{ }<small>THE PYTHON<br>HANDBOOK</small></div></section>
-    <div class="concept-toolbar"><label for="concept-search">Find a concept</label><input id="concept-search" type="search" placeholder="Search tables, slicing, recursion, OOP, sets…" value="${escapeHtml(conceptSearch)}"><span class="muted">13 chapters · 28 reference tables · 26 checks · 15 code labs</span></div>
+  const nCh = handbookLessons.length;
+  const nTables = handbookLessons.reduce((n, l) => n + (l.tables || []).length, 0);
+  return `<div class="heading"><div><div class="eyebrow">YOUR HANDBOOK, MADE CLEARER</div><h1>Understand it. Then use it.</h1><p class="sub">Structured deep-dives, comparison tables, worked traces, and runnable practice across all ${nCh} chapters.</p></div><span class="pill">${reviewed} / ${nCh} chapters reviewed</span></div>
+    <section class="concept-banner"><div><span class="eyebrow">READ → COMPARE TABLES → TRACE → TRY</span><h2>A handbook that actually feels readable.</h2><p>Every chapter breaks down the mental model, gives you side-by-side reference tables, walks through code line-by-line, and lets you test yourself with hints and runnable exercises.</p></div><div class="book-mark">${PD_LANG === "c" ? "C" : "{ }"}<small>${PD_L.bookMark}</small></div></section>
+    <div class="concept-toolbar"><label for="concept-search">Find a concept</label><input id="concept-search" type="search" placeholder="${PD_L.searchHint}" value="${escapeHtml(conceptSearch)}"><span class="muted">${nCh} chapters · ${nTables} reference tables · ${handbookQuestions.length} checks · ${handbookProblems.length} code labs</span></div>
     <div class="chapter-grid" id="chapter-grid">${chapterCards()}</div>
-    <div class="source-note">Adapted and expanded from your <a href="handbook.pdf" target="_blank" rel="noopener">Ultimate Python Handbook PDF ↗</a> with official Python 3 reference tables, edge-case notes, hints, and solutions.</div>`;
+    <div class="source-note">Adapted and expanded from your ${PD_L.handbookName} PDF with official ${PD_LANG === "c" ? "C standard" : "Python 3"} reference tables, edge-case notes, hints, and solutions.</div>`;
 }
 
 function chapterCards() {
@@ -75,7 +79,7 @@ function chapterCards() {
         `<a class="chapter-card" href="#concepts/${lesson.id}">
           <div class="chapter-top">
             <span>CHAPTER ${String(lesson.chapter).padStart(2, "0")}</span>
-            <span class="chapter-badge">${state.handbook.reviewed.includes(lesson.chapter) ? "✓ Reviewed" : lesson.chapter > 8 ? "Explore next" : "Core Python"}</span>
+            <span class="chapter-badge">${state.handbook.reviewed.includes(lesson.chapter) ? "✓ Reviewed" : lesson.chapter > PD_L.coreChapters ? "Explore next" : `Core ${PD_L.name}`}</span>
           </div>
           <h3>${lesson.title}</h3>
           <p>${lesson.summary}</p>
@@ -123,7 +127,7 @@ function lessonPage(lesson) {
     : `<ol class="explain-list">${lesson.points.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}</ol>`;
 
   return `<div class="lesson">
-    <a class="muted" href="#concepts">← All 13 chapters</a>
+    <a class="muted" href="#concepts">← All ${handbookLessons.length} chapters</a>
     ${quickNav}
     <div class="lesson-heading">
       <div class="eyebrow">CHAPTER ${String(lesson.chapter).padStart(2, "0")} · CONCEPT DEEP-DIVE &amp; TABLES</div>
@@ -150,7 +154,7 @@ function lessonPage(lesson) {
       <h2 style="margin-top:10px">Trace the execution step by step</h2>
       <div class="example-layout">
         <div>
-          <span class="eyebrow">PYTHON 3 CODE</span>
+          <span class="eyebrow">${PD_LANG === "c" ? "C CODE" : "PYTHON 3 CODE"}</span>
           <pre>${escapeHtml(lesson.code)}</pre>
         </div>
         <div>
@@ -168,12 +172,12 @@ function lessonPage(lesson) {
         <p>${escapeHtml(lesson.mistake)}</p>
       </div>
       <div class="best-practice">
-        <strong>✓ Python Best Practice</strong>
+        <strong>✓ ${PD_L.name} Best Practice</strong>
         <p>${escapeHtml(lesson.bestPractice || "Keep expressions explicit and readable, and test edge cases like empty inputs or 0.")}</p>
       </div>
     </div>
 
-    ${lesson.note ? `<details class="source-note"><summary>Handbook accuracy &amp; version note for Chapter ${lesson.chapter}</summary><p>${escapeHtml(lesson.note)}</p>${[1, 5].includes(lesson.chapter) ? '<a href="https://docs.python.org/3/tutorial/datastructures.html" target="_blank" rel="noopener">Official Python Data Structures Docs ↗</a> · <a href="https://docs.python.org/3/reference/lexical_analysis.html#comments" target="_blank" rel="noopener">Official Python Comments Docs ↗</a>' : ""}</details>` : ""}
+    ${lesson.note ? `<details class="source-note"><summary>Handbook accuracy &amp; version note for Chapter ${lesson.chapter}</summary><p>${escapeHtml(lesson.note)}</p>${PD_LANG === "python" && [1, 5].includes(lesson.chapter) ? '<a href="https://docs.python.org/3/tutorial/datastructures.html" target="_blank" rel="noopener">Official Python Data Structures Docs ↗</a> · <a href="https://docs.python.org/3/reference/lexical_analysis.html#comments" target="_blank" rel="noopener">Official Python Comments Docs ↗</a>' : ""}</details>` : ""}
 
     <section class="panel lesson-block">
       <div class="section-head" style="margin-top:0">
@@ -252,14 +256,14 @@ function lessonPage(lesson) {
     <div class="review-panel">
       <div>
         <strong>${reviewed ? "Chapter reviewed ✓" : "Ready to include this chapter in daily practice?"}</strong>
-        <p>${lesson.chapter > 8 ? "Marking this chapter reviewed unlocks its questions and coding problems for future daily sessions at the matching level." : "Marking reviewed tracks your reading progress across the 13 chapters."}</p>
+        <p>${lesson.chapter > PD_L.coreChapters ? "Marking this chapter reviewed unlocks its questions and coding problems for future daily sessions at the matching level." : `Marking reviewed tracks your reading progress across the ${handbookLessons.length} chapters.`}</p>
       </div>
       <button class="${reviewed ? "secondary" : "primary"}" id="review-chapter" data-chapter="${lesson.chapter}">${reviewed ? "Undo reviewed" : "Mark reviewed ✓"}</button>
     </div>
 
     <div class="actions lesson-block">
       ${lesson.chapter > 1 ? `<a class="secondary" href="#concepts/ch${lesson.chapter - 1}">← Chapter ${lesson.chapter - 1}</a>` : `<a class="secondary" href="#concepts">All chapters</a>`}
-      ${lesson.chapter < 13 ? `<a class="primary" href="#concepts/ch${lesson.chapter + 1}">Next: Chapter ${lesson.chapter + 1} →</a>` : `<a class="primary" href="#today">Go to Today’s practice →</a>`}
+      ${lesson.chapter < handbookLessons.length ? `<a class="primary" href="#concepts/ch${lesson.chapter + 1}">Next: Chapter ${lesson.chapter + 1} →</a>` : `<a class="primary" href="#today">Go to Today’s practice →</a>`}
     </div>
   </div>`;
 }
@@ -290,7 +294,7 @@ function exercisePage(id) {
     </div>
     <section class="panel">
       <h3>Example Test Case</h3>
-      <pre>Input arguments: ${escapeHtml(JSON.stringify(problem.tests[0][0]))}\nExpected return: ${escapeHtml(JSON.stringify(problem.tests[0][1]))}</pre>
+      <pre class="no-hl">${escapeHtml(exampleText(problem))}</pre>
 
       ${
         hintCount > 0 && hints.length
@@ -320,9 +324,9 @@ function exercisePage(id) {
           : ""
       }
 
-      <label class="muted" for="exercise-code">YOUR SOLUTION · PYTHON 3</label>
-      <textarea id="exercise-code" class="editor" aria-label="Handbook Python code editor" spellcheck="false">${escapeHtml(draft)}</textarea>
-      <div id="exercise-output" class="test" role="status">${escapeHtml(exerciseResults[id] || (isPassed ? "✓ A previous solution passed all tests. Run again after editing." : isSkipped ? "↷ Solution revealed (marked skipped). You can still edit and test code above." : "Write a function that returns the requested result. Your draft saves automatically."))}</div>
+      <label class="muted" for="exercise-code">YOUR SOLUTION · ${PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
+      <textarea id="exercise-code" class="editor" aria-label="Handbook ${PD_L.name} code editor" spellcheck="false">${escapeHtml(draft)}</textarea>
+      <div id="exercise-output" class="test" role="status">${escapeHtml(exerciseResults[id] || (isPassed ? "✓ A previous solution passed all tests. Run again after editing." : isSkipped ? "↷ Solution revealed (marked skipped). You can still edit and test code above." : (PD_LANG === "c" && problem.kind === "program" ? "Write a full program (with main) that prints the requested output. Your draft saves automatically." : PD_LANG === "c" ? "Write the function so it prints/returns what the tests expect. Your draft saves automatically." : "Write a function that returns the requested result. Your draft saves automatically.")))}</div>
       <div class="actions">
         <div class="action-group">
           ${
@@ -515,7 +519,7 @@ function bindConcepts() {
         }
       }
       exerciseRunning = id;
-      exerciseResults[id] = "Loading Python and running tests…";
+      exerciseResults[id] = PD_LANG === "c" ? "Running C tests (compiling first)…" : "Loading Python and running tests…";
       render();
       const data = await executePython(source, problem);
       exerciseResults[id] = testOutput(data);

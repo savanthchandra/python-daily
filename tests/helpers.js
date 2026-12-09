@@ -13,6 +13,7 @@ const { expect } = require("@playwright/test");
 const PYTHON = process.env.PYTHON || "python3";
 const STORE_KEY = "python-daily-v1";
 const PREFS_KEY = "python-daily-prefs";
+const C_STORE_KEY = "c-daily-v1"; // C mode keeps its own progress
 
 const STUBS = {
   pyodide: `self.loadPyodide = async () => {
@@ -76,8 +77,9 @@ async function prepare(page) {
  * @param {object} [opts.state]     saved progress to start from (as stored in localStorage)
  * @param {object} [opts.prefs]     device preferences (theme, predictFirst, ...)
  * @param {string} [opts.hash]      route to open, e.g. "progress"
+ * @param {string} [opts.lang]      "python" (default) or "c": which language the site opens in
  */
-async function openApp(page, { name = "Tester", state, prefs, hash = "today" } = {}) {
+async function openApp(page, { name = "Tester", state, prefs, hash = "today", lang = "python" } = {}) {
   const errors = await prepare(page);
   // Seed storage BEFORE the app's scripts run. (Seeding a page that is already running
   // doesn't work: the app saves its in-memory state on the next render and overwrites it.)
@@ -91,10 +93,13 @@ async function openApp(page, { name = "Tester", state, prefs, hash = "today" } =
       if (s) localStorage.setItem(k, JSON.stringify(s));
       if (p) localStorage.setItem(pk, JSON.stringify(p));
     },
-    [STORE_KEY, state || null, PREFS_KEY, prefs || null],
+    [lang === "c" ? C_STORE_KEY : STORE_KEY, state || null, PREFS_KEY, { ...(prefs || {}), lang }],
   );
   await page.goto(`/index.html#${hash}`);
-  if (name !== null) {
+  // The app currently doesn't show its welcome screen (showWelcome() has no caller, and a fresh
+  // Python visit loads the built-in sample progress), so only fill it in when it's actually there.
+  await page.waitForFunction(() => typeof state !== "undefined");
+  if (name !== null && (await page.locator("#welcome-name").count())) {
     await page.locator("#welcome-name").fill(name);
     await page.locator("#welcome-start").click();
     await expect(page.locator(".welcome")).toHaveCount(0);
@@ -105,7 +110,7 @@ async function openApp(page, { name = "Tester", state, prefs, hash = "today" } =
 }
 
 /** Read the saved progress object straight from localStorage. */
-const savedState = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORE_KEY);
+const savedState = (page, lang = "python") => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), lang === "c" ? C_STORE_KEY : STORE_KEY);
 
 /** Start today's session and return the questions' difficulty levels. */
 async function startSession(page) {

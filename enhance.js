@@ -118,6 +118,25 @@ const PD_ONE_LINERS = [
   ["round(2.675, 2)", "2.67"],
 ];
 
+// C mode: the hero terminal shows C expressions and what printf would show.
+const PD_C_ONE_LINERS = [
+  ['printf("%d", 7 / 2);', "3"],
+  ['printf("%.2f", 7 / 2.0);', "3.50"],
+  ['printf("%d", 17 % 5);', "2"],
+  ['printf("%zu", sizeof(int));', "4"],
+  ['printf("%c", \'A\' + 2);', "C"],
+  ['printf("%d", \'a\');', "97"],
+  ['printf("%d", 5 > 3 && 2 > 4);', "0"],
+  ['printf("%d", 1 << 4);', "16"],
+  ['printf("%x", 255);', "ff"],
+  ['printf("%zu", strlen("Daily"));', "5"],
+  ['printf("%d", (int)3.99);', "3"],
+  ['printf("%s", "KGP" + 1);', "GP"],
+  ['printf("%5.1f|", 3.14159);', "  3.1|"],
+  ['printf("%d", 10 ^ 3);', "9"],
+];
+if (typeof PD_LANG !== "undefined" && PD_LANG === "c") PD_ONE_LINERS.splice(0, PD_ONE_LINERS.length, ...PD_C_ONE_LINERS);
+
 function pdHeroExtras(answered, total) {
   const pct = total ? (answered / total) * 100 : 0;
   const [code, out] = PD_ONE_LINERS[0];
@@ -297,6 +316,18 @@ const PD_STATIONS = [
   { id: "oop", name: "OOP", icon: "brain", topics: ["OOP & Classes", "Inheritance & Dunders"] },
   { id: "algorithms", name: "Algorithms", icon: "trophy", topics: [], ladder: true },
 ];
+if (typeof PD_LANG !== "undefined" && PD_LANG === "c") {
+  PD_STATIONS.splice(0, PD_STATIONS.length,
+    { id: "basics", name: "Basics", icon: "sparkles", topics: ["Variables & Data Types", "Operators & Expressions"] },
+    { id: "control", name: "Control flow", icon: "route", topics: ["Conditions & Switch", "Loops"] },
+    { id: "functions", name: "Functions", icon: "code", topics: ["Functions & Recursion"] },
+    { id: "pointers", name: "Pointers", icon: "target", topics: ["Pointers"] },
+    { id: "arrays", name: "Arrays & strings", icon: "list-checks", topics: ["Arrays", "Strings"] },
+    { id: "structs", name: "Structures", icon: "package", topics: ["Structures"] },
+    { id: "memory", name: "Files & memory", icon: "save", topics: ["File I/O", "Dynamic Memory"] },
+    { id: "algorithms", name: "Algorithms", icon: "trophy", topics: [], ladder: true },
+  );
+}
 // Station centres in a 1000 × 420 box (snake: left→right, then right→left)
 const PD_STATION_POS = [
   [110, 105], [370, 105], [630, 105], [890, 105],
@@ -774,7 +805,7 @@ async function pdShareCanvas(s, r) {
   g.fillText("py", 76, 91);
   g.fillStyle = "#fff";
   g.font = '700 34px "DM Sans", sans-serif';
-  g.fillText("Python Daily", 146, 94);
+  g.fillText(PD_L.site, 146, 94);
   g.fillStyle = "#c2d7a3";
   g.font = '600 22px "DM Sans", sans-serif';
   g.textAlign = "right";
@@ -833,7 +864,7 @@ function pdRoundRect(g, x, y, w, h, r) {
 }
 function pdShareText(s, r) {
   const row = s.answers.map((a) => (a.correct ? "✓" : "✗")).join(" ");
-  return `Python Daily · ${r.date}\n${r.score}/${r.total} (${Math.round((r.score / r.total) * 100)}%)\n${row}`;
+  return `${PD_L.site} · ${r.date}\n${r.score}/${r.total} (${Math.round((r.score / r.total) * 100)}%)\n${row}`;
 }
 
 async function pdOpenShare() {
@@ -851,7 +882,7 @@ async function pdOpenShare() {
       <button class="secondary" id="pd-share-copy">${ic("clipboard")} Copy text</button>
     </div>`;
   const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
-  const file = new File([blob], `python-daily-${r.date}.png`, { type: "image/png" });
+  const file = new File([blob], `${PD_LANG}-daily-${r.date}.png`, { type: "image/png" });
   const download = () => {
     const a = document.createElement("a");
     a.href = url;
@@ -874,8 +905,8 @@ async function pdOpenShare() {
   else
     nativeBtn.onclick = async () => {
       try {
-        if (canFiles) await navigator.share({ files: [file], title: "Python Daily", text: pdShareText(s, r) });
-        else await navigator.share({ title: "Python Daily", text: pdShareText(s, r), url: location.origin });
+        if (canFiles) await navigator.share({ files: [file], title: PD_L.site, text: pdShareText(s, r) });
+        else await navigator.share({ title: PD_L.site, text: pdShareText(s, r), url: location.origin });
       } catch (e) {
         if (e && e.name !== "AbortError") download();
       }
@@ -890,6 +921,7 @@ let pdPyTimer = null;
 function pdPyProgress() {
   if (typeof pyStatus !== "object") return 0;
   if (pyStatus.ready) return 100;
+  if (typeof pyStatus.progress === "number") return Math.min(99, pyStatus.progress);
   if (!pyStatus.loadStart) return 0;
   const t = (performance.now() - pyStatus.loadStart) / 1000;
   return Math.min(92, 92 * (1 - Math.exp(-t / 3.2)));
@@ -897,17 +929,17 @@ function pdPyProgress() {
 function pdWarmSkeleton() {
   const p = Math.round(pdPyProgress());
   return `<div class="py-warm" role="status">
-    <div class="py-warm-row"><span class="spin"></span><b>Warming up Python…</b><span class="py-pct tnum">${p}%</span></div>
+    <div class="py-warm-row"><span class="spin"></span><b>${PD_LANG === "c" ? "Warming up the C compiler…" : "Warming up Python…"}</b><span class="py-pct tnum">${p}%</span></div>
     <div class="py-bar"><i style="width:${p}%"></i></div>
     <div class="shimmer w80"></div><div class="shimmer w60"></div><div class="shimmer w70"></div>
-    <small>First run downloads Python into your browser (a few seconds). After that it's instant.</small>
+    <small>${PD_LANG === "c" ? "First run downloads the clang C compiler (~23 MB) into your browser. After that it's cached and fast." : "First run downloads Python into your browser (a few seconds). After that it's instant."}</small>
   </div>`;
 }
 function pdUpdatePyUi() {
   if (typeof pyStatus !== "object") return;
   const busyRuns = pyStatus.activeRuns > 0;
   document.querySelectorAll(".sandbox-output, #output, #exercise-output, .test[role=status]").forEach((el) => {
-    const isRunText = /^(Running|Loading Python)/.test(el.textContent.trim()) || el.querySelector(".py-warm");
+    const isRunText = /^(Running|Loading Python|Compiling)/.test(el.textContent.trim()) || el.querySelector(".py-warm");
     if (busyRuns && !pyStatus.ready && isRunText) {
       if (!el.querySelector(".py-warm")) el.innerHTML = pdWarmSkeleton();
       else {
@@ -921,12 +953,12 @@ function pdUpdatePyUi() {
   if (chip) {
     chip.className = "py-chip " + (pyStatus.ready ? "ready" : pyStatus.loading ? "loading" : pyStatus.error ? "error" : "idle");
     chip.innerHTML = pyStatus.ready
-      ? `${ic("terminal")} Python ready`
+      ? `${ic("terminal")} ${PD_L.runtimeWord} ready`
       : pyStatus.loading
-        ? `<span class="spin"></span> Python ${Math.round(pdPyProgress())}%`
+        ? `<span class="spin"></span> ${PD_L.runtimeWord} ${Math.round(pdPyProgress())}%`
         : pyStatus.error
-          ? `${ic("alert")} Python offline`
-          : `${ic("terminal")} Python`;
+          ? `${ic("alert")} ${PD_L.runtimeWord} offline`
+          : `${ic("terminal")} ${PD_L.runtimeWord}`;
   }
   clearInterval(pdPyTimer);
   if (pyStatus.loading && !pyStatus.ready) pdPyTimer = setInterval(pdUpdatePyUi, 250);
@@ -1038,7 +1070,8 @@ function pdBackfillXp(s) {
    Level L starts at 50·L·(L−1) XP: L1 = 0, L2 = 100, L3 = 300, L4 = 600, L5 = 1000…
    Each level needs 100 more XP than the previous one, so early levels come quickly. */
 const pdLevelStart = (L) => 50 * L * (L - 1);
-function pdLevelInfo(xp = state.xp || 0) {
+// XP shown on the level badge is the total across Python and C (see lang.js).
+function pdLevelInfo(xp = (state.xp || 0) + (typeof pdOtherLangXp === "function" ? pdOtherLangXp() : 0)) {
   let L = 1;
   while (pdLevelStart(L + 1) <= xp) L++;
   const from = pdLevelStart(L), to = pdLevelStart(L + 1);
@@ -1279,7 +1312,7 @@ function pdPredictToggle(q, a) {
 function pdPredictPanel(q, a, checkId) {
   if (!pdPredictGated(q, a)) return "";
   return `<div class="predict-panel" data-check-id="${checkId}" data-qid="${pdEsc(q.id)}">
-    <label for="predict-input"><b>Your prediction</b> <span class="muted">Type exactly what Python prints.</span></label>
+    <label for="predict-input"><b>Your prediction</b> <span class="muted">Type exactly what ${PD_L.printWord}.</span></label>
     <textarea id="predict-input" class="predict-input" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="e.g. [1, 2, 3]"></textarea>
     <div class="action-group">
       <button class="primary" type="button" data-predict-submit>Submit prediction</button>
@@ -1343,7 +1376,7 @@ const PD_EDITORS = "#code, #ladder-code, #exercise-code, #mcq-sandbox-code, text
 
 function pdHighlightCode(text) {
   try {
-    return window.hljs.highlight(text, { language: "python", ignoreIllegals: true }).value;
+    return window.hljs.highlight(text, { language: PD_L.hljs, ignoreIllegals: true }).value;
   } catch (e) {
     return pdEsc(text);
   }
@@ -1383,11 +1416,24 @@ function pdAttachAutoIndent(ta) {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         const baseIndent = (beforeCursor.match(/^ */) || [""])[0];
-        const codeBefore = beforeCursor.replace(/#.*$/, "").trimEnd();
+        const isC = PD_LANG === "c";
+        const codeBefore = (isC ? beforeCursor.replace(/\/\/.*$/, "") : beforeCursor.replace(/#.*$/, "")).trimEnd();
         let nextIndent = baseIndent;
-        if (codeBefore.endsWith(":")) {
+        if (isC) {
+          // C: indent after "{"; if the cursor sits right before "}", put the brace on its own line.
+          if (codeBefore.endsWith("{")) {
+            const after = val.slice(end);
+            if (/^\s*\}/.test(after.split("\n")[0])) {
+              ta.setRangeText("\n" + baseIndent + "    " + "\n" + baseIndent, start, end + (after.match(/^[ \t]*/) || [""])[0].length, "start");
+              ta.selectionStart = ta.selectionEnd = start + 1 + baseIndent.length + 4;
+              ta.dispatchEvent(new Event("input", { bubbles: true }));
+              return;
+            }
+            nextIndent += "    ";
+          }
+        } else if (codeBefore.endsWith(":")) {
           nextIndent += "    ";
-        } else if (/^\s*(return\b|pass\b|break\b|continue\b|raise\b)/.test(beforeCursor)) {
+        } else if (!isC && /^\s*(return\b|pass\b|break\b|continue\b|raise\b)/.test(beforeCursor)) {
           nextIndent = baseIndent.slice(4);
         }
         ta.setRangeText("\n" + nextIndent, start, end, "end");
@@ -2076,6 +2122,8 @@ function pdBuildTutorStackHtml(execKey, execRecord) {
 
 function pdMountInspectors(app) {
   if (!app) return;
+  // The step tracer and AST tutor understand Python only; C shows compiler output instead.
+  if (typeof PD_LANG !== "undefined" && PD_LANG === "c") return;
 
   // 1) Mount VS Code Execution Trace inside MCQ Feedback (Daily Practice & Topic Drills)
   const feedback = app.querySelector(".feedback");
