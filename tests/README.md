@@ -46,6 +46,7 @@ with screenshots and the DOM at every step.
 | Phone layout | tab bar, 44px touch targets, no sideways scrolling |
 | No JavaScript errors | every page, on desktop and phone |
 | Language switch (`c.spec.js`) | Python ↔ C keeps each language's progress separate; combined XP |
+| First visit (`c.spec.js`) | new visitors see the welcome screen, not sample progress; the name carries over to C |
 | C sandbox and compile errors | the real in-browser clang compiles, runs, and shows `main.c:line` errors |
 | C ladder, labs, runtime errors | function tests, file labs, division by zero, infinite-loop timeout |
 | C pages on phone | no JavaScript errors, language switch visible, no sideways scrolling |
@@ -65,22 +66,3 @@ node tests/verify-c-content.mjs path/to/@yowasp/clang/gen/bundle.js
 
 It needs the unpatched `@yowasp/clang` npm package (`npm pack @yowasp/clang`), because Node can't
 load the gzipped copies the site uses. `ONLY=lad12,cm40 node …` checks just those items.
-
-## Known issues (not from the C work)
-
-- The welcome screen test fails: the app no longer calls `showWelcome()`, and a fresh Python visit
-  loads the built-in sample progress instead.
-- "Easy → Medium → Hard" and "Predict first" fail on some runs because the session questions are
-  random; both behave the same on the commit before C was added.
-
-## Adding a test
-
-Copy a test in `app.spec.js`. `openApp(page, { state, prefs, hash })` from `helpers.js` opens
-the app with saved progress of your choice; `savedState(page)` reads back what the app stored.
-Tag a test `@mobile` in its title to also run it at phone size.
-
-## Notes
-
-- If `python3` isn't on your PATH: `PYTHON=/path/to/python3 npm test`.
-- `tests/node_modules` is ignored by git. If you deploy with Netlify Drop, drag a copy of the
-  project without `tests/node_modules` (it's only needed for testing, not by the site).

@@ -26,6 +26,17 @@ test.describe("language switch", () => {
     expect((await savedState(page)).ladder.passed).toEqual([1, 2]); // Python untouched
   });
 
+  test("a new visitor gets the welcome screen, and the name carries over to C", async ({ page }) => {
+    await openApp(page, { name: null });
+    await expect(page.locator("#welcome-name")).toBeVisible(); // no built-in sample progress
+    await page.locator("#welcome-name").fill("Asha");
+    await page.locator("#welcome-start").click();
+    await page.locator('aside [data-lang-to="c"]').click();
+    await expect(page).toHaveTitle(/C Daily/);
+    await expect(page.locator(".welcome")).toHaveCount(0); // not asked again
+    await expect(page.locator("h1")).toHaveText("Hi, Asha.");
+  });
+
   test("C questions, checks and labs are all C", async ({ page }) => {
     await openApp(page, { lang: "c" });
     const s = await page.evaluate(() => ({

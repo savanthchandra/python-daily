@@ -1309,11 +1309,20 @@ function pdPredictToggle(q, a) {
     <span>Predict first</span>
   </label>`;
 }
+// What's typed in the prediction box, so a background re-render (e.g. when Python finishes
+// loading) doesn't wipe it.
+const pdPredictDraft = { qid: null, text: "" };
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "predict-input") return;
+  pdPredictDraft.qid = e.target.closest(".predict-panel")?.dataset.qid ?? null;
+  pdPredictDraft.text = e.target.value;
+});
 function pdPredictPanel(q, a, checkId) {
   if (!pdPredictGated(q, a)) return "";
+  const draft = pdPredictDraft.qid === q.id ? pdPredictDraft.text : "";
   return `<div class="predict-panel" data-check-id="${checkId}" data-qid="${pdEsc(q.id)}">
     <label for="predict-input"><b>Your prediction</b> <span class="muted">Type exactly what ${PD_L.printWord}.</span></label>
-    <textarea id="predict-input" class="predict-input" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="e.g. [1, 2, 3]"></textarea>
+    <textarea id="predict-input" class="predict-input" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="${PD_LANG === "c" ? "e.g. 42" : "e.g. [1, 2, 3]"}">${pdEsc(draft)}</textarea>
     <div class="action-group">
       <button class="primary" type="button" data-predict-submit>Submit prediction</button>
       <button class="secondary" type="button" data-predict-skip>Show options instead</button>
@@ -1350,6 +1359,8 @@ function pdSubmitPrediction(panel, skip) {
     return;
   }
   pdPredictions[qid] = text;
+  pdPredictDraft.qid = null;
+  pdPredictDraft.text = "";
   // Grade it like a normal answer: if it matches an option exactly (ignoring surrounding
   // whitespace) that option is the choice; otherwise the raw text is, which counts as wrong.
   const holder = panel.dataset.checkId === "check" ? state.session : state.topicDrill;

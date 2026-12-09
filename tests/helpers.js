@@ -96,8 +96,7 @@ async function openApp(page, { name = "Tester", state, prefs, hash = "today", la
     [lang === "c" ? C_STORE_KEY : STORE_KEY, state || null, PREFS_KEY, { ...(prefs || {}), lang }],
   );
   await page.goto(`/index.html#${hash}`);
-  // The app currently doesn't show its welcome screen (showWelcome() has no caller, and a fresh
-  // Python visit loads the built-in sample progress), so only fill it in when it's actually there.
+  // The welcome screen only appears when the save has no name, so fill it in only when it's there.
   await page.waitForFunction(() => typeof state !== "undefined");
   if (name !== null && (await page.locator("#welcome-name").count())) {
     await page.locator("#welcome-name").fill(name);
