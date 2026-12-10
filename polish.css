@@ -2792,3 +2792,13 @@ textarea.hl-input::selection {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Long addresses in a ladder task must not widen the page on phones */
+.problem-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.problem-card > div {
+  min-width: 0;
+}
+.problem-card p code {
+  overflow-wrap: anywhere;
+}

@@ -796,6 +796,7 @@ function pdResultHtml(s, r) {
                   <pre>${pdEsc(q.code)}</pre>
                   <div class="review-ans"><span class="bad">${ic("x")} You chose <code>${pdEsc(a.choice)}</code></span><span class="good">${ic("check")} Answer <code>${pdEsc(q.answer)}</code></span></div>
                   ${q.why ? `<p class="review-why">${pdEsc(q.why)}</p>` : ""}
+                  ${docLinkHtml(q)}
                 </div>`,
               )
               .join("")}</div>`

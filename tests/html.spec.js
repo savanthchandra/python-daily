@@ -34,6 +34,28 @@ test.describe("HTML content", () => {
     await expect(page.locator(".ladder-source a")).toHaveText("freeCodeCamp: Curriculum Outline ↗");
   });
 
+  test("every question names a real source, and its link appears only after answering", async ({ page }) => {
+    await openApp(page, { lang: "html" });
+    const r = await page.evaluate(() => {
+      const all = getAllMcqs();
+      const ids = QUESTION_DOCS.map((d) => d[0]);
+      return {
+        total: all.length,
+        docs: ids.length,
+        twice: ids.filter((id, i) => ids.indexOf(id) !== i),
+        bad: all.filter((q) => !/^(MDN|HTML Standard|HTML Handbook · PDF page ([6-9]|1[0-9]))$/.test(q.source) || !/^https:\/\/(developer\.mozilla\.org\/en-US\/docs|html\.spec\.whatwg\.org\/multipage)\/\S+$/.test(q.doc?.url || "") || !q.doc.title).map((q) => q.id),
+      };
+    });
+    expect(r).toEqual({ total: 137, docs: 137, twice: [], bad: [] });
+    await page.evaluate(() => { location.hash = "topic/lists"; });
+    await page.locator("[data-start-drill], #start-drill, button:has-text('drill')").first().click();
+    await expect(page.locator(".options")).toBeVisible();
+    await expect(page.locator(".ladder-source")).toHaveCount(0);
+    await page.locator(".options button").first().click();
+    await page.getByRole("button", { name: /check answer/i }).click();
+    await expect(page.locator(".feedback .ladder-source a")).toHaveAttribute("href", /^https:\/\/(developer\.mozilla\.org|html\.spec\.whatwg\.org)\//);
+  });
+
   test("question bank is well formed and its computable answers are right", async ({ page }) => {
     await openApp(page, { lang: "html" });
     const r = await page.evaluate(async () => {
@@ -204,6 +226,29 @@ test.describe("HTML layout", () => {
     expect(wrong).toEqual([]);
   });
 
+  test("phone: no topic page or question scrolls sideways @mobile", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "phone-only check");
+    const screen = page.viewportSize().width; // not innerWidth: on phones that grows with a page that is too wide
+    for (const lang of ["python", "c", "html"]) {
+      await openApp(page, { lang });
+      const wide = await page.evaluate(async (max) => {
+        const out = [];
+        for (const m of TOPIC_META) {
+          location.hash = "topic/" + m.id;
+          await new Promise((r) => setTimeout(r, 50));
+          for (const q of getAllMcqs().filter((x) => x.topic === m.name)) {
+            state.topicDrill = { topicId: m.id, topicName: m.name, questions: [q], repeatQuestionIds: [], answers: [{ id: q.id, choice: q.options[1], correct: false }], feedback: true, hintShown: false, hintsUsedMap: {}, done: false };
+            render();
+            if (!document.querySelector(".options")) out.push(q.id + " not shown");
+            if (document.documentElement.scrollWidth > max) out.push(q.id + " too wide");
+          }
+        }
+        return out;
+      }, screen);
+      expect(wide, lang).toEqual([]);
+    }
+  });
+
   test("phone: all three languages fit and nothing scrolls sideways @mobile", async ({ page, isMobile }) => {
     test.skip(!isMobile, "phone-only check");
     await openApp(page, { lang: "html" });
@@ -222,7 +267,7 @@ test.describe("HTML layout", () => {
     for (const hash of ["today", "ladder/1", "concepts/ch2", "concepts/ch6", "exercise/hp21"]) {
       await page.goto(`/index.html?lang=html#${hash}`);
       await page.waitForTimeout(200);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), hash).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= 375), hash).toBe(true);
     }
   });
 });

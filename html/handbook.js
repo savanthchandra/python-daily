@@ -1,6 +1,6 @@
 /* HTML Daily · handbook chapters + concept checks.
    Follows "The Ultimate HTML Handbook" (PDF pages noted per chapter), split into 9 shorter chapters and
-   expanded with reference tables and accuracy notes from the HTML Living Standard.
+   expanded with extra reference tables and accuracy notes.
    Every example page and check is verified in a real browser by tests/html.spec.js. */
 
 // Small writing helper: `code` becomes <code> (with < and & escaped) and **bold** becomes <strong>.

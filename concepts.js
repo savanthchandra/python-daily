@@ -7,7 +7,8 @@ const exerciseHintsShown = {};
 function sourceLink(lesson) {
   // The handbook PDF is not published with the site (it is not ours to redistribute), so this
   // names the chapter and pages in your own copy instead of linking to a missing file.
-  return `<span title="Matching pages in your own copy of the ${PD_L.handbookName} PDF">📖 ${PD_L.handbookName} · Chapter ${lesson.chapter} · PDF pages ${lesson.pages[0]}–${lesson.pages[1]}</span>`;
+  // The HTML book has only 5 chapters, so our 9 chapter numbers don't match it: pages only.
+  return `<span title="Matching pages in your own copy of the ${PD_L.handbookName} PDF">📖 ${PD_L.handbookName} · ${PD_LANG === "html" ? "" : `Chapter ${lesson.chapter} · `}PDF pages ${lesson.pages[0]}–${lesson.pages[1]}</span>`;
 }
 
 function renderTables(tables = []) {
@@ -55,7 +56,7 @@ function conceptsPage(id) {
     <section class="concept-banner"><div><span class="eyebrow">READ → COMPARE TABLES → TRACE → TRY</span><h2>A handbook that actually feels readable.</h2><p>Every chapter breaks down the mental model, gives you side-by-side reference tables, walks through code line-by-line, and lets you test yourself with hints and runnable exercises.</p></div><div class="book-mark">${PD_LANG === "html" ? "&lt;/&gt;" : PD_LANG === "c" ? "C" : "{ }"}<small>${PD_L.bookMark}</small></div></section>
     <div class="concept-toolbar"><label for="concept-search">Find a concept</label><input id="concept-search" type="search" placeholder="${PD_L.searchHint}" value="${escapeHtml(conceptSearch)}"><span class="muted">${nCh} chapters · ${nTables} reference tables · ${handbookQuestions.length} checks · ${handbookProblems.length} code labs</span></div>
     <div class="chapter-grid" id="chapter-grid">${chapterCards()}</div>
-    <div class="source-note">Adapted and expanded from your ${PD_L.handbookName} PDF with official ${PD_LANG === "html" ? "HTML Living Standard" : PD_LANG === "c" ? "C standard" : "Python 3"} reference tables, edge-case notes, hints, and solutions.</div>`;
+    <div class="source-note">Adapted and expanded from your ${PD_L.handbookName} PDF with ${PD_LANG === "html" ? "extra" : PD_LANG === "c" ? "official C standard" : "official Python 3"} reference tables, edge-case notes, hints, and solutions.</div>`;
 }
 
 function chapterCards() {
@@ -196,6 +197,7 @@ function lessonPage(lesson) {
             <div class="feedback-reason">
               <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
               <p style="margin:0">${escapeHtml(q.why)}</p>
+              ${docLinkHtml(q)}
             </div>
           </div>`;
         })

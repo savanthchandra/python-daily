@@ -314,8 +314,10 @@ let selected = null,
 function getSourceCategory(src) {
   const s = String(src || "");
   if (s.includes("LeetCode")) return "leetcode";
-  if (s.includes("Python 3 Docs") || s.includes("Standard Library") || s.includes("HTML Reference")) return "pydocs";
-  if (s.includes("CPython") || s.includes("Gotcha")) return "gotcha";
+  if (s.includes("Python 3 Docs") || s.includes("Standard Library")) return "pydocs";
+  // HTML mode: "MDN" and "HTML Standard" use the docs and gotcha filters
+  if (s === "MDN") return "pydocs";
+  if (s === "HTML Standard" || s.includes("CPython") || s.includes("Gotcha")) return "gotcha";
   return "handbook";
 }
 
@@ -328,9 +330,16 @@ function getSourceBadgeHtml(src) {
       : cat === "pydocs"
         ? PD_LANG === "python" ? "🐍" : "📚"
         : cat === "gotcha"
-          ? "🧠"
+          ? PD_LANG === "html" ? "📜" : "🧠"
           : "📖";
-  return `<span class="source-badge ${cat}" title="Verified Question Source">${icon} ${escapeHtml(label)}</span>`;
+  return `<span class="source-badge ${cat}" title="${PD_LANG === "html" ? "Where the answer can be checked. The question itself is our own." : "Verified Question Source"}">${icon} ${escapeHtml(label)}</span>`;
+}
+
+// Link to the page that confirms the answer. Shown only after answering: its title can give the answer away.
+function docLinkHtml(q) {
+  return q.doc
+    ? `<p class="ladder-source">Check it: <a href="${escapeHtml(q.doc.url)}" target="_blank" rel="noopener">${escapeHtml(q.doc.site)}: ${escapeHtml(q.doc.title)} ↗</a></p>`
+    : "";
 }
 
 function renderMcqSandbox(q) {
@@ -1567,6 +1576,7 @@ function quiz() {
               <div class="feedback-reason">
                 <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
                 <div>${escapeHtml(q.why || `Code executes sequentially following ${PD_L.name} operator precedence and scoping rules.`)}</div>
+                ${docLinkHtml(q)}
               </div>
             </div>`
           : ""
@@ -2044,6 +2054,7 @@ function topicPage(topicId) {
               <div class="feedback-reason">
                 <span class="feedback-reason-title">💡 Reason &amp; Explanation</span>
                 <div>${escapeHtml(q.why || `Code executes sequentially following ${PD_L.name} operator precedence and scoping rules.`)}</div>
+                ${docLinkHtml(q)}
               </div>
             </div>`
           : ""
@@ -2255,8 +2266,8 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
       ${[
         ["all", `All Sources (${countsBySource.all})`],
         ...(PD_LANG === "html" ? [] : [["leetcode", `⚡ LeetCode Patterns (${countsBySource.leetcode})`]]),
-        ["pydocs", PD_LANG === "html" ? `📚 HTML Reference (${countsBySource.pydocs})` : PD_LANG === "c" ? `📚 C Standard & Library (${countsBySource.pydocs})` : `🐍 Python 3 Docs & Stdlib (${countsBySource.pydocs})`],
-        ["gotcha", PD_LANG === "html" ? `🧠 HTML Gotchas (${countsBySource.gotcha})` : PD_LANG === "c" ? `🧠 C Gotchas & UB (${countsBySource.gotcha})` : `🧠 CPython & Gotchas (${countsBySource.gotcha})`],
+        ["pydocs", PD_LANG === "html" ? `📚 MDN (${countsBySource.pydocs})` : PD_LANG === "c" ? `📚 C Standard & Library (${countsBySource.pydocs})` : `🐍 Python 3 Docs & Stdlib (${countsBySource.pydocs})`],
+        ["gotcha", PD_LANG === "html" ? `📜 HTML Standard (${countsBySource.gotcha})` : PD_LANG === "c" ? `🧠 C Gotchas & UB (${countsBySource.gotcha})` : `🧠 CPython & Gotchas (${countsBySource.gotcha})`],
         ["handbook", `📖 ${PD_L.name} Handbook (${countsBySource.handbook})`],
       ]
         .map(
