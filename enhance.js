@@ -371,7 +371,7 @@ function pdStationData() {
         ...s,
         pct: Math.round((hardPassed / 12) * 100),
         detail: `${hardPassed} / 12 hard ladder problems passed`,
-        subs: [{ name: "Sliding window, stacks, binary search, DP", acc: null, weak: false }],
+        subs: [{ name: LADDER_LEVEL_TOPICS[2].replace("&amp;", "&"), acc: null, weak: false }],
       };
     }
     const pool = all.filter((q) => s.topics.includes(q.topic));
@@ -1715,7 +1715,7 @@ function pdRenderSettings() {
         (t) => `<button type="button" data-theme-choice="${t}" aria-pressed="${t === theme}">${ic(t === "light" ? "sun" : t === "dark" ? "moon" : "monitor")}<span>${t[0].toUpperCase() + t.slice(1)}</span></button>`,
       ).join("")}</span>
     </div>` +
-    row("predictFirst", "Predict first", "Type your predicted output before the options appear. Exact matches earn bonus XP.", "brain") +
+    (PD_LANG === "html" ? "" : row("predictFirst", "Predict first", "Type your predicted output before the options appear. Exact matches earn bonus XP.", "brain")) +
     row("sound", "Sound effects", "Soft click on select, chime when right, low tone when wrong.", "volume-2") +
     row("mascot", "Pip the mascot", "Shows on the results screen and empty states.", "sparkles") +
     row("focus", "Focus mode button", "Adds a Focus button to questions that hides the sidebar and dims the rest.", "focus") +

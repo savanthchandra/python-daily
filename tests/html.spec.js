@@ -23,6 +23,17 @@ test.describe("HTML content", () => {
     expect(bad).toEqual([]);
   });
 
+  test("every ladder step links to its freeCodeCamp or MDN source", async ({ page }) => {
+    await openApp(page, { lang: "html" });
+    const r = await page.evaluate(() => ({
+      bad: codingLadder.filter((p) => !/^https:\/\/(www\.freecodecamp\.org\/learn|developer\.mozilla\.org\/en-US\/docs)\/\S+$/.test(p.sourceLink?.url || "") || !p.sourceLink.title).map((p) => p.id),
+      titles: new Set(codingLadder.map((p) => p.title)).size,
+    }));
+    expect(r).toEqual({ bad: [], titles: 50 });
+    await page.goto("/index.html?lang=html#ladder/1");
+    await expect(page.locator(".ladder-source a")).toHaveText("freeCodeCamp: Curriculum Outline ↗");
+  });
+
   test("question bank is well formed and its computable answers are right", async ({ page }) => {
     await openApp(page, { lang: "html" });
     const r = await page.evaluate(async () => {
@@ -114,6 +125,17 @@ test.describe("HTML mode in the app", () => {
     expect((await savedState(page)).ladder.passed).toEqual([1, 2]);
   });
 
+  test("progress from the first HTML ladder is kept, but old code isn't shown under new steps", async ({ page }) => {
+    await openApp(page, { lang: "html", state: { xp: 90, profile: { name: "Asha" }, ladder: { passed: [1, 2, 3], skipped: [], drafts: { 4: "<p>old answer</p>" }, hints: { 4: 1 } } }, hash: "ladder/4" });
+    await expect(page.locator("h1")).toContainText("#4. Fix the made-up tags");
+    await expect(page.locator("#ladder-code")).toHaveValue(/Study Bot/);
+    expect(await page.evaluate(() => [state.xp, state.ladder.passed, state.ladder.oldDrafts[4]])).toEqual([90, [1, 2, 3], "<p>old answer</p>"]);
+    // new drafts then survive a reload
+    await page.locator("#ladder-code").fill("<h1>Study Bot</h1>");
+    await page.reload();
+    await expect(page.locator("#ladder-code")).toHaveValue("<h1>Study Bot</h1>");
+  });
+
   test("typing updates the preview, and a typed solution unlocks the next step", async ({ page }) => {
     await openApp(page, { lang: "html", hash: "ladder/1" });
     const ed = page.locator("#ladder-code");
@@ -173,7 +195,7 @@ test.describe("HTML layout", () => {
       await page.goto(`/index.html?lang=html#${hash}`);
       await page.waitForTimeout(300);
       const t = await page.locator("#app").innerText();
-      const m = /.{0,30}(Python|stdin|What will this code print).{0,30}/.exec(t);
+      const m = /.{0,30}(Python|stdin|What will this code print|\bdicts\b|[Tt]wo-pointers|Sliding window|OOP|binary search).{0,30}/.exec(t);
       if (m) wrong.push(`${hash}: ${m[0]}`);
     }
     // "Blocked script execution" comes from Playwright's trace recorder, which tries to run in the

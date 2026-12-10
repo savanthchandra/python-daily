@@ -2781,3 +2781,14 @@ textarea.hl-input::selection {
     display: none !important;
   }
 }
+/* Where a ladder step's idea comes from */
+.ladder-source {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ladder-source a {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

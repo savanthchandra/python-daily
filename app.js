@@ -61,6 +61,12 @@ const DIFFICULTY_TIERS = [
 
 const levels = DIFFICULTY_TIERS.map((t) => t.name);
 const diffLabels = ["Easy", "Medium", "Hard"];
+// Shown on the three level cards of the ladder page
+const LADDER_LEVEL_TOPICS = {
+  python: ["Strings, arithmetic, lists, dicts, sets &amp; loops", "Two-pointers, recursion, files, OOP &amp; inheritance", "Sliding window, stacks, binary search, DP &amp; matrices"],
+  c: ["Arithmetic, conditions, loops &amp; digits", "Pointers, arrays, strings &amp; structs", "Memory, files, sorting, searching &amp; linked lists"],
+  html: ["Headings, text, lists, links &amp; images", "Tables, forms, audio, video &amp; better links", "Full pages, data tables, long forms &amp; debugging"],
+}[PD_LANG];
 
 const BACKUP_KEY = PD_L.backupKey;
 
@@ -130,6 +136,14 @@ function migrateState(loaded) {
   ];
   s.ladder.drafts = s.ladder.drafts && typeof s.ladder.drafts === "object" ? s.ladder.drafts : {};
   s.ladder.hints = s.ladder.hints && typeof s.ladder.hints === "object" ? s.ladder.hints : {};
+  // When a ladder's steps are replaced, code saved for the old steps must not show up under new
+  // tasks. Passed steps and XP stay; the old code is kept in oldDrafts, not deleted.
+  if (typeof LADDER_VERSION !== "undefined" && s.ladder.version !== LADDER_VERSION) {
+    if (Object.keys(s.ladder.drafts).length) s.ladder.oldDrafts = s.ladder.drafts;
+    s.ladder.drafts = {};
+    s.ladder.hints = {};
+    s.ladder.version = LADDER_VERSION;
+  }
   s.ladder.filter = typeof s.ladder.filter === "string" ? s.ladder.filter : "all";
 
   if (s.session && Array.isArray(s.session.questions) && Array.isArray(s.session.answers)) {
@@ -1763,7 +1777,7 @@ function ladderPage(stepParam) {
         <strong>${easyDone} / 20</strong>
       </div>
       <div class="hbar-track" style="margin-top:12px"><div class="hbar-fill" style="width:${(easyDone / 20) * 100}%"></div></div>
-      <small class="muted" style="display:block;margin-top:8px">Strings, arithmetic, lists, dicts, sets &amp; loops</small>
+      <small class="muted" style="display:block;margin-top:8px">${LADDER_LEVEL_TOPICS[0]}</small>
     </div>
     <div class="ladder-tier-card">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -1771,7 +1785,7 @@ function ladderPage(stepParam) {
         <strong>${medDone} / 18</strong>
       </div>
       <div class="hbar-track" style="margin-top:12px"><div class="hbar-fill" style="width:${(medDone / 18) * 100}%"></div></div>
-      <small class="muted" style="display:block;margin-top:8px">Two-pointers, recursion, files, OOP &amp; inheritance</small>
+      <small class="muted" style="display:block;margin-top:8px">${LADDER_LEVEL_TOPICS[1]}</small>
     </div>
     <div class="ladder-tier-card">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -1779,7 +1793,7 @@ function ladderPage(stepParam) {
         <strong>${hardDone} / 12</strong>
       </div>
       <div class="hbar-track" style="margin-top:12px"><div class="hbar-fill" style="width:${(hardDone / 12) * 100}%"></div></div>
-      <small class="muted" style="display:block;margin-top:8px">Sliding window, stacks, binary search, DP &amp; matrices</small>
+      <small class="muted" style="display:block;margin-top:8px">${LADDER_LEVEL_TOPICS[2]}</small>
     </div>
   </div>
 
@@ -1852,6 +1866,11 @@ function ladderProblemPage(problem) {
       </div>
       <h1 style="margin:10px 0 8px">#${step}. ${escapeHtml(problem.title)}</h1>
       <p class="sub">${PD_LANG === "python" ? escapeHtml(problem.desc) : problem.desc}</p>
+      ${
+        problem.sourceLink
+          ? `<p class="ladder-source">Based on <a href="${escapeHtml(problem.sourceLink.url)}" target="_blank" rel="noopener">${escapeHtml(problem.sourceLink.site)}: ${escapeHtml(problem.sourceLink.title)} ↗</a></p>`
+          : ""
+      }
     </div>
 
     <section class="panel">

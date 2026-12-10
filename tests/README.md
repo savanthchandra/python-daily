@@ -50,7 +50,7 @@ with screenshots and the DOM at every step.
 | C sandbox and compile errors | the real in-browser clang compiles, runs, and shows `main.c:line` errors |
 | C ladder, labs, runtime errors | function tests, file labs, division by zero, infinite-loop timeout |
 | C pages on phone | no JavaScript errors, language switch visible, no sideways scrolling |
-| HTML content (`html.spec.js`) | every lab and ladder solution passes, every starter fails, computable answers match the browser |
+| HTML content (`html.spec.js`) | every lab and ladder solution passes, every starter fails, computable answers match the browser, every ladder step links to its source |
 | HTML checker and preview | tag mistakes found with their line, preview updates while typing, scripts never run |
 | HTML in the app | three-way language switch, separate progress, phone header fits, no JavaScript errors |
 
