@@ -50,9 +50,17 @@ with screenshots and the DOM at every step.
 | C sandbox and compile errors | the real in-browser clang compiles, runs, and shows `main.c:line` errors |
 | C ladder, labs, runtime errors | function tests, file labs, division by zero, infinite-loop timeout |
 | C pages on phone | no JavaScript errors, language switch visible, no sideways scrolling |
+| HTML content (`html.spec.js`) | every lab and ladder solution passes, every starter fails, computable answers match the browser |
+| HTML checker and preview | tag mistakes found with their line, preview updates while typing, scripts never run |
+| HTML in the app | three-way language switch, separate progress, phone header fits, no JavaScript errors |
 
 The C tests use the real compiler in `c/compiler/` (served locally, so still offline). The first
 compile in a test starts clang, so those tests allow up to 2 minutes.
+
+## Checking the HTML content
+
+Nothing extra to run: `html.spec.js` checks everything in `html/` in the browser. To run only that:
+`npx playwright test html.spec.js`.
 
 ## Checking the C content
 

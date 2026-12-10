@@ -13,7 +13,8 @@ const { expect } = require("@playwright/test");
 const PYTHON = process.env.PYTHON || "python3";
 const STORE_KEY = "python-daily-v1";
 const PREFS_KEY = "python-daily-prefs";
-const C_STORE_KEY = "c-daily-v1"; // C mode keeps its own progress
+// Each language keeps its own progress
+const STORE_KEYS = { python: STORE_KEY, c: "c-daily-v1", html: "html-daily-v1" };
 
 const STUBS = {
   pyodide: `self.loadPyodide = async () => {
@@ -77,7 +78,7 @@ async function prepare(page) {
  * @param {object} [opts.state]     saved progress to start from (as stored in localStorage)
  * @param {object} [opts.prefs]     device preferences (theme, predictFirst, ...)
  * @param {string} [opts.hash]      route to open, e.g. "progress"
- * @param {string} [opts.lang]      "python" (default) or "c": which language the site opens in
+ * @param {string} [opts.lang]      "python" (default), "c" or "html": which language the site opens in
  */
 async function openApp(page, { name = "Tester", state, prefs, hash = "today", lang = "python" } = {}) {
   const errors = await prepare(page);
@@ -93,7 +94,7 @@ async function openApp(page, { name = "Tester", state, prefs, hash = "today", la
       if (s) localStorage.setItem(k, JSON.stringify(s));
       if (p) localStorage.setItem(pk, JSON.stringify(p));
     },
-    [lang === "c" ? C_STORE_KEY : STORE_KEY, state || null, PREFS_KEY, { ...(prefs || {}), lang }],
+    [STORE_KEYS[lang], state || null, PREFS_KEY, { ...(prefs || {}), lang }],
   );
   await page.goto(`/index.html#${hash}`);
   // The welcome screen only appears when the save has no name, so fill it in only when it's there.
@@ -109,7 +110,7 @@ async function openApp(page, { name = "Tester", state, prefs, hash = "today", la
 }
 
 /** Read the saved progress object straight from localStorage. */
-const savedState = (page, lang = "python") => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), lang === "c" ? C_STORE_KEY : STORE_KEY);
+const savedState = (page, lang = "python") => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), STORE_KEYS[lang]);
 
 /** Start today's session and return the questions' difficulty levels. */
 async function startSession(page) {

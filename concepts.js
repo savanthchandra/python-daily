@@ -52,10 +52,10 @@ function conceptsPage(id) {
   const nCh = handbookLessons.length;
   const nTables = handbookLessons.reduce((n, l) => n + (l.tables || []).length, 0);
   return `<div class="heading"><div><div class="eyebrow">YOUR HANDBOOK, MADE CLEARER</div><h1>Understand it. Then use it.</h1><p class="sub">Structured deep-dives, comparison tables, worked traces, and runnable practice across all ${nCh} chapters.</p></div><span class="pill">${reviewed} / ${nCh} chapters reviewed</span></div>
-    <section class="concept-banner"><div><span class="eyebrow">READ → COMPARE TABLES → TRACE → TRY</span><h2>A handbook that actually feels readable.</h2><p>Every chapter breaks down the mental model, gives you side-by-side reference tables, walks through code line-by-line, and lets you test yourself with hints and runnable exercises.</p></div><div class="book-mark">${PD_LANG === "c" ? "C" : "{ }"}<small>${PD_L.bookMark}</small></div></section>
+    <section class="concept-banner"><div><span class="eyebrow">READ → COMPARE TABLES → TRACE → TRY</span><h2>A handbook that actually feels readable.</h2><p>Every chapter breaks down the mental model, gives you side-by-side reference tables, walks through code line-by-line, and lets you test yourself with hints and runnable exercises.</p></div><div class="book-mark">${PD_LANG === "html" ? "&lt;/&gt;" : PD_LANG === "c" ? "C" : "{ }"}<small>${PD_L.bookMark}</small></div></section>
     <div class="concept-toolbar"><label for="concept-search">Find a concept</label><input id="concept-search" type="search" placeholder="${PD_L.searchHint}" value="${escapeHtml(conceptSearch)}"><span class="muted">${nCh} chapters · ${nTables} reference tables · ${handbookQuestions.length} checks · ${handbookProblems.length} code labs</span></div>
     <div class="chapter-grid" id="chapter-grid">${chapterCards()}</div>
-    <div class="source-note">Adapted and expanded from your ${PD_L.handbookName} PDF with official ${PD_LANG === "c" ? "C standard" : "Python 3"} reference tables, edge-case notes, hints, and solutions.</div>`;
+    <div class="source-note">Adapted and expanded from your ${PD_L.handbookName} PDF with official ${PD_LANG === "html" ? "HTML Living Standard" : PD_LANG === "c" ? "C standard" : "Python 3"} reference tables, edge-case notes, hints, and solutions.</div>`;
 }
 
 function chapterCards() {
@@ -72,7 +72,7 @@ function chapterCards() {
       .includes(search);
   });
   if (!filtered.length)
-    return '<p class="empty">No chapter matches that search. Try a topic such as loops, slicing, dicts, or classes.</p>';
+    return '<p class="empty">No chapter matches that search. Try a topic such as ' + (PD_LANG === "html" ? "links, tables, or forms" : "loops, slicing, dicts, or classes") + '.</p>';
   return filtered
     .map(
       (lesson) =>
@@ -151,15 +151,15 @@ function lessonPage(lesson) {
 
     <section class="panel lesson-block">
       <div class="eyebrow">WORKED CODE EXAMPLE</div>
-      <h2 style="margin-top:10px">Trace the execution step by step</h2>
+      <h2 style="margin-top:10px">${PD_LANG === "html" ? "Read the page line by line" : "Trace the execution step by step"}</h2>
       <div class="example-layout">
         <div>
-          <span class="eyebrow">${PD_LANG === "c" ? "C CODE" : "PYTHON 3 CODE"}</span>
+          <span class="eyebrow">${PD_LANG === "html" ? "HTML CODE" : PD_LANG === "c" ? "C CODE" : "PYTHON 3 CODE"}</span>
           <pre>${escapeHtml(lesson.code)}</pre>
         </div>
         <div>
-          <span class="eyebrow">CONSOLE OUTPUT</span>
-          <pre class="example-output">${escapeHtml(lesson.output)}</pre>
+          <span class="eyebrow">${PD_LANG === "html" ? "WHAT THE BROWSER SHOWS" : "CONSOLE OUTPUT"}</span>
+          ${PD_LANG === "html" ? `<div data-html-lesson="${lesson.id}"></div>` : `<pre class="example-output">${escapeHtml(lesson.output)}</pre>`}
           <span class="eyebrow" style="display:block;margin-top:14px">STEP-BY-STEP TRACE</span>
           <ol class="trace-list">${lesson.trace.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
         </div>
@@ -204,7 +204,7 @@ function lessonPage(lesson) {
         current
           ? (() => {
               const isRepeatQ = (state.hintUsedQuestions || []).includes(current.id);
-              return `<p><strong>What will this code print?</strong></p>
+              return `<p><strong>${escapeHtml(current.ask || PD_L.ask)}</strong></p>
               <pre>${escapeHtml(current.code)}</pre>
               ${
                 !isRepeatQ && conceptHintsShown[current.id] && current.hint
@@ -293,7 +293,7 @@ function exercisePage(id) {
       <div class="lesson-source">${sourceLink(lesson)}</div>
     </div>
     <section class="panel">
-      <h3>Example Test Case</h3>
+      <h3>${PD_LANG === "html" ? "Your page must have" : "Example Test Case"}</h3>
       <pre class="no-hl">${escapeHtml(exampleText(problem))}</pre>
 
       ${
@@ -324,9 +324,9 @@ function exercisePage(id) {
           : ""
       }
 
-      <label class="muted" for="exercise-code">YOUR SOLUTION · ${PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
+      <label class="muted" for="exercise-code">YOUR SOLUTION · ${PD_LANG === "html" ? "HTML" : PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
       <textarea id="exercise-code" class="editor" aria-label="Handbook ${PD_L.name} code editor" spellcheck="false">${escapeHtml(draft)}</textarea>
-      <div id="exercise-output" class="test" role="status">${escapeHtml(exerciseResults[id] || (isPassed ? "✓ A previous solution passed all tests. Run again after editing." : isSkipped ? "↷ Solution revealed (marked skipped). You can still edit and test code above." : (PD_LANG === "c" && problem.kind === "program" ? "Write a full program (with main) that prints the requested output. Your draft saves automatically." : PD_LANG === "c" ? "Write the function so it prints/returns what the tests expect. Your draft saves automatically." : "Write a function that returns the requested result. Your draft saves automatically.")))}</div>
+      <div id="exercise-output" class="test" role="status">${escapeHtml(exerciseResults[id] || (isPassed ? "✓ A previous solution passed all tests. Run again after editing." : isSkipped ? "↷ Solution revealed (marked skipped). You can still edit and test code above." : (PD_LANG === "html" ? "Write the markup and watch the preview update. Your draft saves automatically." : PD_LANG === "c" && problem.kind === "program" ? "Write a full program (with main) that prints the requested output. Your draft saves automatically." : PD_LANG === "c" ? "Write the function so it prints/returns what the tests expect. Your draft saves automatically." : "Write a function that returns the requested result. Your draft saves automatically.")))}</div>
       <div class="actions">
         <div class="action-group">
           ${
@@ -519,7 +519,7 @@ function bindConcepts() {
         }
       }
       exerciseRunning = id;
-      exerciseResults[id] = PD_LANG === "c" ? "Running C tests (compiling first)…" : "Loading Python and running tests…";
+      exerciseResults[id] = PD_LANG === "html" ? "Checking your HTML…" : PD_LANG === "c" ? "Running C tests (compiling first)…" : "Loading Python and running tests…";
       render();
       const data = await executePython(source, problem);
       exerciseResults[id] = testOutput(data);

@@ -1,4 +1,4 @@
-const KEY = PD_L.storageKey; // "python-daily-v1" or "c-daily-v1"
+const KEY = PD_L.storageKey; // "python-daily-v1", "c-daily-v1" or "html-daily-v1"
 const escapeHtml = (s) =>
   String(s).replace(
     /[&<>"']/g,
@@ -198,12 +198,15 @@ function loadState() {
   }
 
   const s = migrateState(loaded);
-  // C mode starts with its own progress but keeps the name you gave in Python mode.
-  if (!s.profile.name && PD_LANG !== "python") {
-    try {
-      const other = JSON.parse(localStorage.getItem("python-daily-v1") || "null");
-      if (other && other.profile && typeof other.profile.name === "string") s.profile.name = other.profile.name.trim().slice(0, 40);
-    } catch (e) {}
+  // C and HTML start with their own progress but keep the name you gave in another mode.
+  if (PD_LANG !== "python") {
+    for (const o of PD_L.others) {
+      if (s.profile.name) break;
+      try {
+        const other = JSON.parse(localStorage.getItem(o.storageKey) || "null");
+        if (other && other.profile && typeof other.profile.name === "string") s.profile.name = other.profile.name.trim().slice(0, 40);
+      } catch (e) {}
+    }
   }
   return s;
 }
@@ -297,7 +300,7 @@ let selected = null,
 function getSourceCategory(src) {
   const s = String(src || "");
   if (s.includes("LeetCode")) return "leetcode";
-  if (s.includes("Python 3 Docs") || s.includes("Standard Library")) return "pydocs";
+  if (s.includes("Python 3 Docs") || s.includes("Standard Library") || s.includes("HTML Reference")) return "pydocs";
   if (s.includes("CPython") || s.includes("Gotcha")) return "gotcha";
   return "handbook";
 }
@@ -309,7 +312,7 @@ function getSourceBadgeHtml(src) {
     cat === "leetcode"
       ? "⚡"
       : cat === "pydocs"
-        ? PD_LANG === "c" ? "📚" : "🐍"
+        ? PD_LANG === "python" ? "🐍" : "📚"
         : cat === "gotcha"
           ? "🧠"
           : "📖";
@@ -346,7 +349,7 @@ function renderMcqSandbox(q) {
             <textarea id="mcq-sandbox-code" class="sandbox-editor" data-qid="${escapeHtml(q.id)}" spellcheck="false">${escapeHtml(draft)}</textarea>
             <div class="sandbox-output">${escapeHtml(
               mcqSandboxBusy
-                ? (PD_LANG === "c" ? "Compiling and running C in your browser…" : "Running Python 3 in browser…")
+                ? (PD_LANG === "html" ? "Checking your HTML…" : PD_LANG === "c" ? "Compiling and running C in your browser…" : "Running Python 3 in browser…")
                 : out !== undefined
                   ? out
                   : "Click '▷ Run Output' (or press Cmd/Ctrl+Enter) to execute this snippet and experiment with values!",
@@ -532,7 +535,7 @@ function welcomeHtml() {
     <form class="welcome-card" id="welcome-form" novalidate>
       <span class="logo welcome-logo" aria-hidden="true">${PD_L.logo}<span>↗</span></span>
       <h1 id="welcome-title">${PD_L.site}</h1>
-      <p class="welcome-pitch">Ten minutes of ${PD_L.name} a day: predict the output, write the code, watch your skills grow.</p>
+      <p class="welcome-pitch">Ten minutes of ${PD_L.name} a day: ${PD_LANG === "html" ? "read the markup, build the page" : "predict the output, write the code"}, watch your skills grow.</p>
       ${returning ? `<p class="welcome-note">Your saved progress is still here. We just need a name for your profile.</p>` : ""}
       <label for="welcome-name">What should we call you?</label>
       <input id="welcome-name" name="name" type="text" autocomplete="given-name" maxlength="${MAX_NAME}" placeholder="Your name" required />
@@ -825,8 +828,8 @@ function dailyQuestions(tierIdx) {
   }));
 }
 
-// Python keeps its 7 core challenges here; C gets all of its challenges from c/handbook.js.
-const challenges = PD_LANG === "c" ? [] : [
+// Python keeps its 7 core challenges here; C and HTML get all of theirs from their labs.js.
+const challenges = PD_LANG !== "python" ? [] : [
   {
     id: "core1",
     level: 0,
@@ -1293,21 +1296,21 @@ function dashboard() {
               <span class="pd-track-dot" style="background:var(--c-easy)"></span>
               <div>
                 <strong>Beginner · Foundation</strong>
-                <small>${PD_LANG === "c" ? "Types, operators, conditions &amp; loops" : "Variables, strings, loops &amp; output prediction"}</small>
+                <small>${PD_LANG === "html" ? "Page structure, text tags, links &amp; images" : PD_LANG === "c" ? "Types, operators, conditions &amp; loops" : "Variables, strings, loops &amp; output prediction"}</small>
               </div>
             </button>
             <button type="button" class="pd-track-card" data-pick-tier="1">
               <span class="pd-track-dot" style="background:var(--c-med)"></span>
               <div>
                 <strong>Intermediate · Builder</strong>
-                <small>${PD_LANG === "c" ? "Functions, pointers, arrays &amp; strings" : "Lists, dicts, comprehensions &amp; tricky scopes"}</small>
+                <small>${PD_LANG === "html" ? "Semantic layout, lists, tables &amp; forms" : PD_LANG === "c" ? "Functions, pointers, arrays &amp; strings" : "Lists, dicts, comprehensions &amp; tricky scopes"}</small>
               </div>
             </button>
             <button type="button" class="pd-track-card" data-pick-tier="2">
               <span class="pd-track-dot" style="background:var(--c-hard)"></span>
               <div>
                 <strong>Interview Prep · Solver</strong>
-                <small>${PD_LANG === "c" ? "Structs, files, memory &amp; C gotchas" : "Edge cases, OOP, algorithms &amp; debugging"}</small>
+                <small>${PD_LANG === "html" ? "Accessibility, SEO, media &amp; HTML gotchas" : PD_LANG === "c" ? "Structs, files, memory &amp; C gotchas" : "Edge cases, OOP, algorithms &amp; debugging"}</small>
               </div>
             </button>
           </div>
@@ -1324,7 +1327,7 @@ function dashboard() {
             ? `MANDATORY DAILY COMPLETE ✓ · ${roundsToday} ROUND${roundsToday === 1 ? "" : "S"} DONE TODAY`
             : "TODAY’S PRACTICE · MANDATORY DAILY (1 ROUND)"
       }</div>
-      <div class="decoration" aria-hidden="true">{ ${PD_LANG === "c" ? "c" : "py"} }</div>
+      <div class="decoration" aria-hidden="true">${PD_LANG === "html" ? "&lt;/&gt;" : PD_LANG === "c" ? "{ c }" : "{ py }"}</div>
       ${pdHeroExtras(answeredToday, totalToday)}
       <h2>${
         inProgress && done
@@ -1512,10 +1515,10 @@ function quiz() {
     <div class="bar"><div style="width:${(index / s.questions.length) * 100}%"></div></div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${diffLabels[qDiff].toUpperCase()} QUESTION · PREDICT THE OUTPUT`}</div>
+        <div class="eyebrow">${isRepeatQ ? "↺ REPEAT QUESTION · INDEPENDENT ATTEMPT (HINT DISABLED)" : `${diffLabels[qDiff].toUpperCase()} QUESTION · ${PD_LANG === "html" ? "READ THE MARKUP" : "PREDICT THE OUTPUT"}`}</div>
         ${getSourceBadgeHtml(q.source)}
       </div>
-      <div class="q-title-row"><h2 style="margin-top:14px">What will this code print?</h2>${pdPredictToggle(q, a)}</div>
+      <div class="q-title-row"><h2 style="margin-top:14px">${escapeHtml(q.ask || PD_L.ask)}</h2>${pdPredictToggle(q, a)}</div>
       <pre>${escapeHtml(q.code)}</pre>
       ${renderMcqSandbox(q)}
       ${
@@ -1654,9 +1657,9 @@ function coding() {
           : ""
       }
 
-      <label class="muted" for="code">YOUR SOLUTION · ${PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
+      <label class="muted" for="code">YOUR SOLUTION · ${PD_LANG === "html" ? "HTML" : PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
       <textarea class="editor" id="code" spellcheck="false" aria-label="${PD_L.name} code editor">${escapeHtml(s.drafts[id] ?? c.starter ?? `def ${c.name}(${c.params}):\n    # Write your solution here\n    pass\n`)}</textarea>
-      <div id="output" class="test" role="status">${escapeHtml(busy ? (PD_LANG === "c" ? "Compiling and running your C code…" : "Running Python…") : lastTestOutput[id] || "Test cases cover normal inputs and edge cases.")}</div>
+      <div id="output" class="test" role="status">${escapeHtml(busy ? (PD_LANG === "html" ? "Checking your HTML…" : PD_LANG === "c" ? "Compiling and running your C code…" : "Running Python…") : lastTestOutput[id] || "Test cases cover normal inputs and edge cases.")}</div>
       ${
         lastTestOutput[id] && c.solutionWhy
           ? `<div class="feedback-reason" style="margin-top:14px;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid var(--border)">
@@ -1693,7 +1696,7 @@ function coding() {
       <div class="kbd-bar">
         <div class="kbd-group">
           <span><kbd class="kbd-key">⌘/Ctrl + Enter ↵</kbd> Run ${PD_L.name} Tests</span>
-          <span><kbd class="kbd-key">Tab</kbd> Indent 4 spaces</span>
+          <span><kbd class="kbd-key">Tab</kbd> Indent ${PD_LANG === "html" ? 2 : 4} spaces</span>
         </div>
         <span>Anti-copy-paste active</span>
       </div>
@@ -1848,11 +1851,11 @@ function ladderProblemPage(problem) {
         <span class="status-pill learning">${escapeHtml(problem.topic)}</span>
       </div>
       <h1 style="margin:10px 0 8px">#${step}. ${escapeHtml(problem.title)}</h1>
-      <p class="sub">${escapeHtml(problem.desc)}</p>
+      <p class="sub">${PD_LANG === "python" ? escapeHtml(problem.desc) : problem.desc}</p>
     </div>
 
     <section class="panel">
-      <h3>Example Test Case</h3>
+      <h3>${PD_LANG === "html" ? "Your page must have" : "Example Test Case"}</h3>
       <pre class="no-hl">${escapeHtml(exampleText(problem))}</pre>
 
       ${
@@ -1869,11 +1872,11 @@ function ladderProblemPage(problem) {
           : ""
       }
 
-      <label class="muted" for="ladder-code">YOUR SOLUTION · ${PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
+      <label class="muted" for="ladder-code">YOUR SOLUTION · ${PD_LANG === "html" ? "HTML" : PD_LANG === "c" ? "C" : "PYTHON 3"}</label>
       <textarea id="ladder-code" class="editor" spellcheck="false">${escapeHtml(draft)}</textarea>
       <div id="ladder-output" class="test" role="status">${escapeHtml(
         ladderBusy
-          ? (PD_LANG === "c" ? "Compiling and running C tests…" : "Running Python tests…")
+          ? (PD_LANG === "html" ? "Checking your HTML…" : PD_LANG === "c" ? "Compiling and running C tests…" : "Running Python tests…")
           : ladderTestOutput[step] ||
               (isPassed
                 ? "✓ Passed! Question #" + Math.min(50, step + 1) + " is unlocked."
@@ -1902,7 +1905,7 @@ function ladderProblemPage(problem) {
       <div class="kbd-bar">
         <div class="kbd-group">
           <span><kbd class="kbd-key">⌘/Ctrl + Enter ↵</kbd> Run ${PD_L.name} Tests</span>
-          <span><kbd class="kbd-key">Tab</kbd> Indent 4 spaces</span>
+          <span><kbd class="kbd-key">Tab</kbd> Indent ${PD_LANG === "html" ? 2 : 4} spaces</span>
         </div>
         <span>Strict Ladder · Anti-copy-paste active</span>
       </div>
@@ -1985,7 +1988,7 @@ function topicPage(topicId) {
         </span>
       </div>
       <div class="bar"><div style="width:${(idx / drill.questions.length) * 100}%"></div></div>
-      <div class="q-title-row"><h3>What will this code print?</h3>${pdPredictToggle(q, a)}</div>
+      <div class="q-title-row"><h3>${escapeHtml(q.ask || PD_L.ask)}</h3>${pdPredictToggle(q, a)}</div>
       <pre>${escapeHtml(q.code)}</pre>
       ${renderMcqSandbox(q)}
       ${
@@ -2158,7 +2161,7 @@ function topicPage(topicId) {
               <div>
                 <span class="eyebrow">LADDER #${p.step} · ${diffLabels[p.level].toUpperCase()} · ${passed ? "✓ PASSED" : unlocked ? "UNLOCKED" : "🔒 LOCKED"}</span>
                 <h3>${escapeHtml(p.title)}</h3>
-                <p>${escapeHtml(p.desc)}</p>
+                <p>${PD_LANG === "python" ? escapeHtml(p.desc) : p.desc}</p>
               </div>
               <span>${unlocked ? "Solve →" : `Finish #${p.step - 1} first`}</span>
             </a>`;
@@ -2211,9 +2214,9 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
   return `<section class="chart-card" id="question-bank-explorer" style="margin:22px 0">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
-        <div class="eyebrow">INTERACTIVE ${allMcqs.length}-QUESTION BANK EXPLORER · LEETCODE &amp; ${PD_LANG === "c" ? "C STANDARD LIBRARY" : "PYTHON 3 DOCS"}</div>
+        <div class="eyebrow">INTERACTIVE ${allMcqs.length}-QUESTION BANK EXPLORER · ${PD_LANG === "html" ? "HANDBOOK &amp; HTML REFERENCE" : PD_LANG === "c" ? "LEETCODE &amp; " + "C STANDARD LIBRARY" : "LEETCODE &amp; PYTHON 3 DOCS"}</div>
         <h2 style="margin:6px 0 4px">Explore All ${allMcqs.length} Curated Questions by Source</h2>
-        <p class="muted" style="margin:0">Search by LeetCode problem number, ${PD_LANG === "c" ? "C function or keyword" : "Python module/method"}, difficulty, or mastery status—and run any snippet live in ${PD_L.name}!</p>
+        <p class="muted" style="margin:0">Search by ${PD_LANG === "html" ? "tag, attribute" : "LeetCode problem number"}, ${PD_LANG === "html" ? "chapter" : PD_LANG === "c" ? "C function or keyword" : "Python module/method"}, difficulty, or mastery status—and run any snippet live in ${PD_L.name}!</p>
       </div>
       <span class="pill">${filtered.length} matching questions</span>
     </div>
@@ -2223,7 +2226,7 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
         type="search"
         id="qbank-search-input"
         class="qbank-search"
-        placeholder="Search 250 questions (e.g. 'LeetCode #42', 'bisect', 'heapq', 'Two Sum', 'decorator')..."
+        placeholder="${PD_LANG === "html" ? "Search questions (e.g. 'alt', 'colspan', 'radio', 'semantic')..." : PD_LANG === "c" ? "Search questions (e.g. 'pointer', 'sizeof', 'malloc')..." : "Search 250 questions (e.g. 'LeetCode #42', 'bisect', 'heapq', 'Two Sum', 'decorator')..."}"
         value="${escapeHtml(qbankFilter.search || "")}"
       />
       <button type="button" class="secondary" id="qbank-reset-btn" style="padding:8px 14px;font-size:12px">Reset Filters</button>
@@ -2232,9 +2235,9 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
     <div class="qbank-filter-row">
       ${[
         ["all", `All Sources (${countsBySource.all})`],
-        ["leetcode", `⚡ LeetCode Patterns (${countsBySource.leetcode})`],
-        ["pydocs", PD_LANG === "c" ? `📚 C Standard & Library (${countsBySource.pydocs})` : `🐍 Python 3 Docs & Stdlib (${countsBySource.pydocs})`],
-        ["gotcha", PD_LANG === "c" ? `🧠 C Gotchas & UB (${countsBySource.gotcha})` : `🧠 CPython & Gotchas (${countsBySource.gotcha})`],
+        ...(PD_LANG === "html" ? [] : [["leetcode", `⚡ LeetCode Patterns (${countsBySource.leetcode})`]]),
+        ["pydocs", PD_LANG === "html" ? `📚 HTML Reference (${countsBySource.pydocs})` : PD_LANG === "c" ? `📚 C Standard & Library (${countsBySource.pydocs})` : `🐍 Python 3 Docs & Stdlib (${countsBySource.pydocs})`],
+        ["gotcha", PD_LANG === "html" ? `🧠 HTML Gotchas (${countsBySource.gotcha})` : PD_LANG === "c" ? `🧠 C Gotchas & UB (${countsBySource.gotcha})` : `🧠 CPython & Gotchas (${countsBySource.gotcha})`],
         ["handbook", `📖 ${PD_L.name} Handbook (${countsBySource.handbook})`],
       ]
         .map(
@@ -2247,9 +2250,9 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
     <div class="qbank-filter-row" style="margin-bottom:8px">
       ${[
         ["all", "All Levels"],
-        ["0", "Easy (100)"],
-        ["1", "Medium (90)"],
-        ["2", "Hard (60)"],
+        ["0", `Easy (${allMcqs.filter((q) => (q.level ?? 0) === 0).length})`],
+        ["1", `Medium (${allMcqs.filter((q) => q.level === 1).length})`],
+        ["2", `Hard (${allMcqs.filter((q) => q.level === 2).length})`],
       ]
         .map(
           ([key, label]) =>
@@ -2294,7 +2297,7 @@ function renderQuestionBankExplorer(allMcqs, masteredSet) {
                 sandboxOpen
                   ? `<div class="sandbox-box" style="margin-top:8px">
                       <div class="sandbox-head">
-                        <strong>⚡ LIVE ${PD_LANG === "c" ? "C COMPILER" : "PYTHON 3"} SANDBOX</strong>
+                        <strong>⚡ LIVE ${PD_LANG === "html" ? "HTML" : PD_LANG === "c" ? "C COMPILER" : "PYTHON 3"} SANDBOX</strong>
                         <button type="button" class="primary" data-qbank-run="${escapeHtml(q.id)}" style="padding:4px 10px;font-size:11px" ${mcqSandboxBusy ? "disabled" : ""}>
                           ${mcqSandboxBusy ? "Running…" : "▷ Run"}
                         </button>
@@ -3236,7 +3239,7 @@ function bind() {
     const outEl = runBtn.closest(".sandbox-box")?.querySelector(".sandbox-output");
     runBtn.disabled = true;
     runBtn.textContent = "Running…";
-    if (outEl) outEl.textContent = PD_LANG === "c" ? "Compiling and running C in your browser…" : "Running Python 3 in browser…";
+    if (outEl) outEl.textContent = PD_LANG === "html" ? "Checking your HTML…" : PD_LANG === "c" ? "Compiling and running C in your browser…" : "Running Python 3 in browser…";
     const res = await executeRawPython(code);
     mcqSandboxBusy = false;
     mcqSandboxOutput[qid] = res.error ? `✗ ${res.error}` : res.stdout || "(No output printed)";
@@ -3663,6 +3666,7 @@ __run_suite()
 
 // "Example test case" box text: Python shows arguments/return value, C shows input/output.
 function exampleText(c) {
+  if (PD_LANG === "html") return htmlExampleText(c);
   if (PD_LANG === "c") return cExampleText(c);
   return `Input arguments: ${JSON.stringify(c.tests[0][0])}\nExpected return: ${JSON.stringify(c.tests[0][1])}`;
 }
@@ -3738,6 +3742,7 @@ function pyMarkLoading() {
 }
 
 function warmPython() {
+  if (PD_LANG === "html") return warmHtml();
   if (PD_LANG === "c") return warmC();
   if (pyStatus.ready || pyStatus.loading) return;
   pyEnsureWorker();
@@ -3747,8 +3752,9 @@ function warmPython() {
 
 function executePython(source, challenge) {
   // C mode: compile with clang in the browser and run (c/runner.js), same result shape.
-  if (PD_LANG === "c") {
-    const run = executeC(source, challenge && challenge.name === null ? { tests: [] } : challenge);
+  // HTML mode: parse the page and run the checks on it (html/checker.js), same result shape.
+  if (PD_LANG !== "python") {
+    const run = (PD_LANG === "html" ? executeHtml : executeC)(source, challenge && challenge.name === null ? { tests: [] } : challenge);
     return run.then((rest) => {
       window.pdExecStore ??= {};
       const key = challenge?.name || challenge?.id || "__raw__";
@@ -3789,6 +3795,7 @@ function executePython(source, challenge) {
 }
 
 function testOutput(data) {
+  if (PD_LANG === "html") return htmlTestOutput(data);
   if (PD_LANG === "c") return cTestOutput(data);
   return (
     data.error ||

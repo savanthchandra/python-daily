@@ -136,13 +136,28 @@ const PD_C_ONE_LINERS = [
   ['printf("%d", 10 ^ 3);', "9"],
 ];
 if (typeof PD_LANG !== "undefined" && PD_LANG === "c") PD_ONE_LINERS.splice(0, PD_ONE_LINERS.length, ...PD_C_ONE_LINERS);
+// HTML mode: a line of markup and what the browser shows for it.
+const PD_HTML_ONE_LINERS = [
+  ["<p>Hello,     KGP</p>", "Hello, KGP"],
+  ["H<sub>2</sub>O", "H₂O"],
+  ["x<sup>2</sup> + 1", "x² + 1"],
+  ["<li>Tea</li>", "• Tea"],
+  ["5 &lt; 7", "5 < 7"],
+  ["&copy; 2026", "© 2026"],
+  ["<!-- note to self -->", "(nothing shown)"],
+  ["<q>Hi</q>", "“Hi”"],
+  ["Red<br>Blue", "Red ⏎ Blue"],
+  ["<input type=\"checkbox\" checked>", "☑"],
+  ["<img src=\"x.png\" alt=\"Logo\">", "Logo (if x.png is missing)"],
+];
+if (typeof PD_LANG !== "undefined" && PD_LANG === "html") PD_ONE_LINERS.splice(0, PD_ONE_LINERS.length, ...PD_HTML_ONE_LINERS);
 
 function pdHeroExtras(answered, total) {
   const pct = total ? (answered / total) * 100 : 0;
   const [code, out] = PD_ONE_LINERS[0];
   return `${pdRing(pct, 78, 7, "hero-ring animate", `<b class="num">${answered}<small>/${total}</small></b><em>today</em>`)}
     <div class="hero-term" aria-hidden="true">
-      <div><span class="pr">&gt;&gt;&gt;</span> <span class="term-in">${pdEsc(code)}</span><span class="caret"></span></div>
+      <div><span class="pr">${PD_LANG === "html" ? "&lt;/&gt;" : "&gt;&gt;&gt;"}</span> <span class="term-in">${pdEsc(code)}</span><span class="caret"></span></div>
       <div class="term-out">${pdEsc(out)}</div>
     </div>`;
 }
@@ -326,6 +341,18 @@ if (typeof PD_LANG !== "undefined" && PD_LANG === "c") {
     { id: "structs", name: "Structures", icon: "package", topics: ["Structures"] },
     { id: "memory", name: "Files & memory", icon: "save", topics: ["File I/O", "Dynamic Memory"] },
     { id: "algorithms", name: "Algorithms", icon: "trophy", topics: [], ladder: true },
+  );
+}
+if (typeof PD_LANG !== "undefined" && PD_LANG === "html") {
+  PD_STATIONS.splice(0, PD_STATIONS.length,
+    { id: "basics", name: "First page", icon: "sparkles", topics: ["Page Structure"] },
+    { id: "text", name: "Text", icon: "file-text", topics: ["Text Tags"] },
+    { id: "links", name: "Links & images", icon: "route", topics: ["Links & Images"] },
+    { id: "layout", name: "Page layout", icon: "code", topics: ["Page Layout"] },
+    { id: "lists", name: "Lists & tables", icon: "list-checks", topics: ["Lists", "Tables"] },
+    { id: "forms", name: "Forms", icon: "target", topics: ["Forms"] },
+    { id: "media", name: "Media & SEO", icon: "package", topics: ["Audio & Video", "SEO & Head"] },
+    { id: "pages", name: "Full pages", icon: "trophy", topics: [], ladder: true },
   );
 }
 // Station centres in a 1000 × 420 box (snake: left→right, then right→left)
@@ -1070,7 +1097,7 @@ function pdBackfillXp(s) {
    Level L starts at 50·L·(L−1) XP: L1 = 0, L2 = 100, L3 = 300, L4 = 600, L5 = 1000…
    Each level needs 100 more XP than the previous one, so early levels come quickly. */
 const pdLevelStart = (L) => 50 * L * (L - 1);
-// XP shown on the level badge is the total across Python and C (see lang.js).
+// XP shown on the level badge is the total across all languages (see lang.js).
 function pdLevelInfo(xp = (state.xp || 0) + (typeof pdOtherLangXp === "function" ? pdOtherLangXp() : 0)) {
   let L = 1;
   while (pdLevelStart(L + 1) <= xp) L++;
@@ -1299,11 +1326,12 @@ function pdCelebrateTier(tierIdx) {
    #12 · Predict first
    ============================================================ */
 const pdPredictions = {}; // question id -> typed prediction (null = skipped)
-const pdPredictGated = (q, a) => !a && pdPrefs.predictFirst && q && !(q.id in pdPredictions);
+// HTML questions ask about tags and pages, so there is no printed output to type.
+const pdPredictGated = (q, a) => PD_LANG !== "html" && !a && pdPrefs.predictFirst && q && !(q.id in pdPredictions);
 const pdNorm = (t) => String(t ?? "").replace(/\r\n/g, "\n").trim();
 
 function pdPredictToggle(q, a) {
-  if (a || !q) return "";
+  if (a || !q || PD_LANG === "html") return "";
   return `<label class="predict-toggle" title="Type your predicted output before seeing the options">
     <input type="checkbox" class="switch switch-sm" data-predict-toggle ${pdPrefs.predictFirst ? "checked" : ""}>
     <span>Predict first</span>
@@ -1410,6 +1438,7 @@ function pdHighlightAll(root) {
     root.querySelectorAll(PD_EDITORS).forEach(pdAttachEditor);
   });
 }
+const PD_INDENT = PD_LANG === "html" ? 2 : 4;
 function pdAttachAutoIndent(ta) {
   if (!ta || ta.dataset.indentAttached) return;
   ta.dataset.indentAttached = "1";
@@ -1428,6 +1457,16 @@ function pdAttachAutoIndent(ta) {
         e.preventDefault();
         const baseIndent = (beforeCursor.match(/^ */) || [""])[0];
         const isC = PD_LANG === "c";
+        if (PD_LANG === "html") {
+          // HTML: indent after an opening tag; between <ul> and </ul>, put the closing tag on its own line.
+          const opens = /<([a-z][\w-]*)(?:\s[^<>]*)?>$/i.exec(beforeCursor.trimEnd());
+          const deeper = opens && !HTML_VOID.has(opens[1].toLowerCase());
+          const splitTag = deeper && /^<\//.test(val.slice(end));
+          ta.setRangeText("\n" + baseIndent + (deeper ? "  " : "") + (splitTag ? "\n" + baseIndent : ""), start, end, "end");
+          if (splitTag) ta.selectionStart = ta.selectionEnd = start + 1 + baseIndent.length + 2;
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+          return;
+        }
         const codeBefore = (isC ? beforeCursor.replace(/\/\/.*$/, "") : beforeCursor.replace(/#.*$/, "")).trimEnd();
         let nextIndent = baseIndent;
         if (isC) {
@@ -1455,7 +1494,7 @@ function pdAttachAutoIndent(ta) {
       // 2) Smart Backspace: delete back to previous 4-space tab stop on leading indentation
       if (e.key === "Backspace" && !e.shiftKey && start === end && start > lineStart && /^ +$/.test(beforeCursor)) {
         e.preventDefault();
-        const drop = ((beforeCursor.length - 1) % 4) + 1;
+        const drop = ((beforeCursor.length - 1) % PD_INDENT) + 1;
         ta.setRangeText("", start - drop, start, "end");
         ta.dispatchEvent(new Event("input", { bubbles: true }));
         return;
@@ -1466,14 +1505,14 @@ function pdAttachAutoIndent(ta) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.shiftKey) {
-          const lineSpaces = (val.slice(lineStart).match(/^ {1,4}/) || [""])[0].length;
+          const lineSpaces = (val.slice(lineStart).match(PD_INDENT === 2 ? /^ {1,2}/ : /^ {1,4}/) || [""])[0].length;
           if (lineSpaces > 0) {
             ta.setRangeText("", lineStart, lineStart + lineSpaces, "end");
             ta.setSelectionRange(Math.max(lineStart, start - lineSpaces), Math.max(lineStart, end - lineSpaces));
             ta.dispatchEvent(new Event("input", { bubbles: true }));
           }
         } else {
-          ta.setRangeText("    ", start, end, "end");
+          ta.setRangeText(" ".repeat(PD_INDENT), start, end, "end");
           ta.dispatchEvent(new Event("input", { bubbles: true }));
         }
       }
@@ -2133,8 +2172,10 @@ function pdBuildTutorStackHtml(execKey, execRecord) {
 
 function pdMountInspectors(app) {
   if (!app) return;
-  // The step tracer and AST tutor understand Python only; C shows compiler output instead.
-  if (typeof PD_LANG !== "undefined" && PD_LANG === "c") return;
+  // The step tracer and AST tutor understand Python only; C shows compiler output instead,
+  // and HTML shows a live preview of the page.
+  if (PD_LANG === "html") return htmlMountPreviews(app);
+  if (PD_LANG === "c") return;
 
   // 1) Mount VS Code Execution Trace inside MCQ Feedback (Daily Practice & Topic Drills)
   const feedback = app.querySelector(".feedback");
